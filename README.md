@@ -5,4 +5,4 @@ App per le finanze personali. Qui ci sono solo i file già pronti per il web (ne
 - Versione dipendente: `dipendente/`
 - Versione partita IVA: `pro/`
 
-Ultimo aggiornamento: 8 dicembre 2026 (calendario fiscale F24 e Inarcassa, soglia 85.000 €, riepilogo del mese).
+Ultimo aggiornamento: 8 dicembre 2026 (dashboard in Home, import fatture elettroniche XML).
