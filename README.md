@@ -5,4 +5,4 @@ App per le finanze personali. Qui ci sono solo i file già pronti per il web (ne
 - Versione dipendente: `dipendente/`
 - Versione partita IVA: `pro/`
 
-Ultimo aggiornamento: 8 dicembre 2026 (Home senza lista movimenti e senza tasto +).
+Ultimo aggiornamento: 8 dicembre 2026 (lista "Da rivedere", Home più snella, menu Altro, sincronizzazione guidata).
