@@ -1,6 +1,6 @@
 // Notifiche ad app chiusa (Web Push): caricato dal service worker generato da vite-plugin-pwa.
 self.addEventListener('push', (event) => {
-  let msg = { title: 'SAL LIFE', body: '' };
+  let msg = { title: 'Netto', body: '' };
   try { msg = { ...msg, ...event.data.json() }; } catch { /* testo semplice */ }
   const icon = self.registration.scope.includes('/dipendente/') ? 'icon-dip-192.png' : 'icon-pro-192.png';
   event.waitUntil(self.registration.showNotification(msg.title, { body: msg.body, tag: msg.tag, icon, badge: icon, data: { url: msg.tag === 'spesa' ? '#home' : msg.tag === 'fisco' ? '#pianificazione-professione' : '#home' } }));
