@@ -2,6 +2,9 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
+    <!-- Content-Security-Policy: niente script esterni a parte il motore OCR (cdn.jsdelivr.net) e nessuna connessione
+         se non verso Supabase. Se un attacco riuscisse a iniettare codice, non potrebbe inviare i dati altrove. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://bfhxwtckgzkrkvxlruyn.supabase.co wss://bfhxwtckgzkrkvxlruyn.supabase.co https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -9,8 +12,8 @@
     <link rel="icon" href="./icon-pro-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="./icon-pro-180.png" />
     <title>Netto – Finanze</title>
-    <script type="module" crossorigin src="./assets/index-Dbr_iGxx.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-B_LF7n5U.css">
+    <script type="module" crossorigin src="./assets/index-BUhOEbTU.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DP_LaEnU.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body>
     <div id="root"></div>
