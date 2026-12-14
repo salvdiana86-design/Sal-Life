@@ -1,5 +1,5 @@
-// Dashboard: indicatori, scrivania di oggi, punti di attenzione e grafici.
-import * as store from '../store.js';
+// Dashboard operativa: cosa fare oggi, scadenze, carico della settimana, progetti e tempo.
+// Niente economia qui: incassi e spese stanno solo in Controllo economico.
 import * as U from '../util.js';
 import * as ui from '../ui.js';
 import * as calc from '../calc.js';
@@ -7,41 +7,54 @@ import * as F from '../forms.js';
 import * as Ch from '../charts.js';
 import * as G from '../gcal.js';
 import { openProject, bindTasks } from './progetti.js';
-import { goalsHtml, openGoal } from './obiettivi.js';
+import { showView } from './attivita.js';
 
-const { esc, AREAS, fmtEur0, fmtMin, today } = U;
+const { esc, fmtMin, today } = U;
+const hrs = (min) => U.fmtNum(Math.round(((Number(min) || 0) / 60) * 2) / 2) + ' h';
+const dayName = (d) => {
+  const n = U.daysBetween(today(), d);
+  if (n === 0) return 'Oggi';
+  if (n === 1) return 'Domani';
+  const s = U.parse(d).toLocaleDateString('it-IT', { weekday: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const dayShort = (d) => U.parse(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+
+// Le attività dell'area scelta nei filtri (tutte se "Tutte le aree")
+function scoped(st, area) {
+  if (!area || area === 'all') return st;
+  const tasks = {};
+  for (const t of Object.values(st.tasks)) if (calc.taskArea(st, t) === area) tasks[t.id] = t;
+  return { ...st, tasks };
+}
 
 export function attention(ctx) {
-  const { st, stats, ledger, netto } = ctx;
+  const { st, stats } = ctx;
+  const area = ctx.area || 'all';
+  const sa = scoped(st, area);
   const t = today();
   const out = [];
-  const b = calc.taskBuckets(st);
-  if (b.overdue.length) out.push({ lvl: 'late', txt: `${b.overdue.length} attività scadute`, sub: b.overdue.slice(0, 3).map((x) => x.title).join(' · '), go: '#attivita' });
-  const lateP = Object.values(st.projects).filter((p) => stats[p.id]?.overdue);
+  const b = calc.taskBuckets(sa);
+  if (b.overdue.length) out.push({ lvl: 'late', txt: `${b.overdue.length} attività scadute da ripianificare`, sub: b.overdue.slice(0, 3).map((x) => x.title).join(' · '), view: 'oggi' });
+  const inA = (p) => area === 'all' || p.area === area;
+  const lateP = Object.values(st.projects).filter((p) => inA(p) && stats[p.id]?.overdue);
   if (lateP.length) out.push({ lvl: 'late', txt: `${lateP.length} ${lateP.length === 1 ? 'progetto ha' : 'progetti hanno'} superato la consegna`, sub: lateP.map((p) => p.name).join(' · '), open: lateP[0].id });
-  const overdueInv = ledger.filter((e) => e.kind === 'fattura' && !e.paid && (e.due || e.date) < t);
-  if (overdueInv.length) out.push({ lvl: 'late', txt: `${overdueInv.length} fatture scadute da incassare`, sub: fmtEur0(U.sum(overdueInv, (e) => e.amount)) + ' · ' + overdueInv.slice(0, 2).map((e) => e.client || e.label).join(', '), go: '#economia' });
-  const active = Object.values(st.projects).filter((p) => p.status === 'in_corso');
+  const over = calc.workload(st, t, 7, area).filter((d) => d.over);
+  if (over.length) out.push({ lvl: 'warn', txt: `${over.length === 1 ? 'Un giorno' : over.length + ' giorni'} con più lavoro che tempo`, sub: over.map((d) => `${dayName(d.date).toLowerCase()}: ${d.cap ? hrs(d.min) + ' su ' + hrs(d.cap) : hrs(d.min) + ' nel weekend'}`).join(' · '), view: 'settimana', ref: over[0].date });
+  const active = Object.values(st.projects).filter((p) => p.status === 'in_corso' && inA(p));
   const openByP = new Set(Object.values(st.tasks).filter((x) => x.status !== 'fatto').map((x) => x.project));
   const noNext = active.filter((p) => !openByP.has(p.id) && !p.nextAction);
-  if (noNext.length) out.push({ lvl: 'warn', txt: `${noNext.length} progetti in corso senza prossima azione`, sub: noNext.map((p) => p.name).join(' · '), open: noNext[0].id, tab: 'attivita' });
-  const sal = Object.values(st.projects).filter((p) => stats[p.id]?.salDaFatturare > 0 && p.status !== 'archiviato');
-  if (sal.length) out.push({ lvl: 'warn', txt: `Lavoro maturato non ancora incassato: ${fmtEur0(U.sum(sal, (p) => stats[p.id].salDaFatturare))}`, sub: sal.map((p) => `${p.name} ${fmtEur0(stats[p.id].salDaFatturare)}`).slice(0, 3).join(' · '), open: sal[0].id, tab: 'economia' });
-  const hrs = Object.values(st.projects).filter((p) => stats[p.id]?.hoursAlert && ['in_corso', 'in_attesa'].includes(p.status));
-  if (hrs.length) out.push({ lvl: 'warn', txt: `${hrs.length} progetti consumano ore più dell'avanzamento`, sub: hrs.map((p) => `${p.name}: ore ${Math.round(stats[p.id].hoursUsedPct)}%, avanz. ${stats[p.id].progress}%`).join(' · '), open: hrs[0].id, tab: 'tempo' });
-  const prevLate = ledger.filter((e) => e.kind === 'prevista' && e.date < t);
-  if (prevLate.length) out.push({ lvl: 'warn', txt: `${prevLate.length} entrate previste già passate`, sub: 'Trasformale in fattura o sposta la data', go: '#economia' });
-  if (netto?.items?.length) {
-    const un = ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind === 'incasso');
-    if (un.length) out.push({ lvl: 'info', txt: `${un.length} incassi di Netto Pro da assegnare a una commessa`, sub: 'Il gestionale impara dai clienti ricorrenti', go: '#economia/netto' });
-  }
+  if (noNext.length) out.push({ lvl: 'warn', txt: `${noNext.length} ${noNext.length === 1 ? 'progetto in corso' : 'progetti in corso'} senza prossima azione`, sub: noNext.map((p) => p.name).join(' · '), open: noNext[0].id, tab: 'attivita' });
+  const hrsA = Object.values(st.projects).filter((p) => inA(p) && stats[p.id]?.hoursAlert && ['in_corso', 'in_attesa'].includes(p.status));
+  if (hrsA.length) out.push({ lvl: 'warn', txt: `${hrsA.length} ${hrsA.length === 1 ? 'progetto consuma' : 'progetti consumano'} ore più dell'avanzamento`, sub: hrsA.map((p) => `${p.name}: ore ${Math.round(stats[p.id].hoursUsedPct)}%, avanz. ${stats[p.id].progress}%`).join(' · '), open: hrsA[0].id, tab: 'tempo' });
   const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= t);
   if (fu.length) out.push({ lvl: 'warn', txt: `${fu.length} follow-up da fare`, sub: fu.slice(0, 3).map((c) => c.name).join(' · '), go: '#clienti' });
-  const os = calc.oppStats(st, 'all');
+  const os = calc.oppStats(st, area);
   const urgent = os.dueSoon.filter((o) => o.due <= U.addDays(t, 7));
   if (urgent.length) out.push({ lvl: 'late', txt: `${urgent.length} ${urgent.length === 1 ? 'scadenza' : 'scadenze'} di bandi o proposte entro 7 giorni`, sub: urgent.map((o) => `${o.name} (${U.relDay(o.due)})`).join(' · '), opp: urgent[0].id });
   if (os.overdue.length) out.push({ lvl: 'warn', txt: `${os.overdue.length} opportunità aperte con scadenza passata`, sub: 'Aggiorna la fase o la data', go: '#opportunita' });
   if (os.noAction.length) out.push({ lvl: 'info', txt: `${os.noAction.length} opportunità senza prossima azione`, sub: os.noAction.slice(0, 3).map((o) => o.name).join(' · '), opp: os.noAction[0].id });
+  if (b.nodate.length) out.push({ lvl: 'info', txt: `${b.nodate.length} attività aperte senza data`, sub: 'Dagli un giorno: così entrano nel carico della settimana', view: 'tutte' });
   // giorni lavorativi recenti senza ore registrate
   const days = [];
   for (let i = 1; i <= 7 && days.length < 5; i++) {
@@ -58,108 +71,116 @@ export function attention(ctx) {
 }
 
 export function render(root, ctx) {
-  const { st, ledger, stats, range, area } = ctx;
+  const { st, stats, range } = ctx;
+  const area = ctx.area || 'all';
   const t = today();
-  const has = Object.keys(st.projects).length + Object.keys(st.tasks).length + Object.keys(st.moves).length + (ctx.netto?.items?.length || 0) > 0;
+  const has = Object.keys(st.projects).length + Object.keys(st.tasks).length + Object.keys(st.time).length + Object.keys(st.contacts).length + Object.keys(st.opps).length > 0;
   if (!has) {
     root.innerHTML = `<div class="card" style="padding:28px;max-width:720px">
-      <h2 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em">Benvenuto nel tuo gestionale</h2>
-      <p class="muted" style="margin:0 0 18px">Tre aree, una sola visione: NEEDLE, DOMOTEK e DIANICA. Parti da qui:</p>
+      <h2 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em">Benvenuto in Regia Pro</h2>
+      <p class="muted" style="margin:0 0 18px">Tutto il tuo lavoro in un posto: NEEDLE, DOMOTEK e DIANICA. Parti da qui:</p>
       <div class="grid g3">
-        <button class="kpi" style="text-align:left" data-start="project" data-go><span>${ui.icon('folder')} Primo passo</span><b style="font-size:16px">Crea un progetto</b><small>Nome, area, compenso</small></button>
-        <button class="kpi" style="text-align:left" data-start="netto" data-go><span>${ui.icon('wallet')} Contabilità</span><b style="font-size:16px">Collega Netto Pro</b><small>Fatture, incassi e spese P.IVA in sola lettura</small></button>
+        <button class="kpi" style="text-align:left" data-start="task" data-go><span>${ui.icon('check')} Primo passo</span><b style="font-size:16px">Scrivi cosa devi fare</b><small>Un'attività con una data</small></button>
+        <button class="kpi" style="text-align:left" data-start="notion" data-go><span>${ui.icon('upload')} Da Notion</span><b style="font-size:16px">Importa le tue attività</b><small>Dal CSV esportato da Notion</small></button>
         <button class="kpi" style="text-align:left" data-start="demo" data-go><span>${ui.icon('dashboard')} Prova</span><b style="font-size:16px">Esplora con dati di esempio</b><small>Si tolgono con un tocco</small></button>
       </div></div>`;
-    root.querySelector('[data-start=project]').onclick = () => ctx.newProject();
-    root.querySelector('[data-start=netto]').onclick = () => (location.hash = '#impostazioni');
+    root.querySelector('[data-start=task]').onclick = () => F.openTask(null, { due: t });
+    root.querySelector('[data-start=notion]').onclick = () => (location.hash = '#impostazioni');
     root.querySelector('[data-start=demo]').onclick = () => ctx.loadDemo();
     return;
   }
-  const mRange = calc.periodRange('mese');
-  const yRange = calc.periodRange('anno');
-  const tm = calc.totals(ledger, mRange, area);
-  const ty = calc.totals(ledger, yRange, area);
-  const tp = calc.totals(ledger, range, area);
-  const pf = calc.portfolio(st, stats, area);
-  const fc = calc.forecastAll(ledger, st, area, 6);
+  const sa = scoped(st, area);
+  const b = calc.taskBuckets(sa);
+  const all = Object.values(sa.tasks);
+  const doneToday = all.filter((x) => x.status === 'fatto' && x.done === t).length;
+  const wFrom = U.startOfWeek(t);
+  const wTo = U.addDays(wFrom, 6);
+  const weekOpen = all.filter((x) => x.status !== 'fatto' && x.due && x.due >= t && x.due <= wTo);
+  const weekDone = all.filter((x) => x.status === 'fatto' && x.done >= wFrom && x.done <= wTo).length;
+  const wk = calc.timeStats(st, { from: wFrom, to: wTo }, area);
+  const weeklyH = Number(st.settings.weeklyHours) || 40;
+  // carico: ore stimate ancora da fare (scadute + fino a domenica) contro le ore che restano nella settimana
+  const tt = calc.taskTime(st);
+  const remEst = (x) => Math.max(0, (Number(x.est) || 0) - (tt[x.id] || 0));
+  const loadMin = U.sum([...b.overdue, ...weekOpen], remEst);
+  const leftMin = Math.max(0, weeklyH * 60 - wk.min);
+  const noEstWeek = [...b.overdue, ...weekOpen].filter((x) => !Number(x.est)).length;
+  const inA = (p) => area === 'all' || p.area === area;
+  const activeP = Object.values(st.projects).filter((p) => p.status === 'in_corso' && inA(p));
+  const lateP = activeP.filter((p) => stats[p.id]?.overdue).length;
+  const openByP = new Set(Object.values(st.tasks).filter((x) => x.status !== 'fatto').map((x) => x.project));
+  const noNextP = activeP.filter((p) => !openByP.has(p.id) && !p.nextAction).length;
   const os = calc.oppStats(st, area);
-  const goals = Object.values(st.goals);
-  const tp_ = calc.taxParams(st, ctx.netto);
+  const opp14 = os.dueSoon.filter((o) => o.due <= U.addDays(t, 14));
+  const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.addDays(t, 7));
   const ts = calc.timeStats(st, range, area);
-  const wk = calc.timeStats(st, { from: U.startOfWeek(t), to: U.addDays(U.startOfWeek(t), 6) }, area);
-  const activeP = Object.values(st.projects).filter((p) => p.status === 'in_corso' && (area === 'all' || p.area === area));
-  const b = calc.taskBuckets(st);
-  const dueSoon = b.overdue.length + b.today.length + b.soon.length;
-  const hv = calc.hourValue(st, stats, range, area);
-  const rate = hv.rate;
   const pLabel = ctx.periodName.toLowerCase();
   const att = attention(ctx);
+  const days = calc.workload(st, t, 7, area);
 
   root.innerHTML = `<div class="dash">
-  <div class="kpis">
-    <div class="kpi hero" data-go="#economia" data-tip="Margine operativo\nIncassi meno spese varie, ${esc(pLabel)}.\nTasse e Inarcassa (spese generali) a parte."><span>Margine operativo · ${esc(pLabel)}</span><b>${fmtEur0(tp.margine)}</b><small>incassi ${fmtEur0(tp.incassi)} − spese varie ${fmtEur0(tp.spese)} · netto di cassa ${fmtEur0(tp.nettoCassa)}</small></div>
-    <div class="kpi" data-go="#economia"><span>Incassi del mese</span><b>${fmtEur0(tm.incassi)}</b><small>${esc(U.monthLabel(t.slice(0, 7), true))}</small></div>
-    <div class="kpi" data-go="#economia"><span>Incassi dell'anno</span><b>${fmtEur0(ty.incassi)}</b><small>netto di cassa ${fmtEur0(ty.nettoCassa)}</small></div>
-    <div class="kpi" data-go="#economia" data-tip="Netto di cassa\nIncassi − spese varie − spese generali (tasse e Inarcassa), ${esc(pLabel)}"><span>Netto di cassa</span><b>${fmtEur0(tp.nettoCassa)}</b><small>${esc(pLabel)}</small></div>
-    <div class="kpi" data-go="#progetti" data-tip="Compensi ancora da incassare\nCompensi concordati sui progetti aperti meno quanto già incassato"><span>Da incassare</span><b>${fmtEur0(pf.total)}</b><small>${pf.n} progetti</small></div>
-    <div class="kpi" data-go="#economia/scadenzario" data-tip="Entrate previste\nEntrate previste con una data, prossimi 6 mesi"><span>Entrate previste</span><b>${fmtEur0(fc.total)}</b><small>prossimi 6 mesi</small></div>
-    <div class="kpi" data-go="#economia"><span>Spese varie</span><b>${fmtEur0(tp.spese)}</b><small>${esc(pLabel)} · spese generali ${fmtEur0(tp.fiscale)}</small></div>
-    <div class="kpi" data-go="#opportunita" data-tip="Opportunità in corso\nValore ponderato = compenso possibile × probabilità"><span>Opportunità in corso</span><b>${os.active.length}</b><small>potenziale ${fmtEur0(os.potenziale)} · ponderato ${fmtEur0(os.ponderato)}</small></div>
-    <div class="kpi" data-go="#progetti"><span>Progetti attivi</span><b>${activeP.length}</b><small>${Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area)).length} aperti in totale</small></div>
-    <div class="kpi" data-go="#attivita"><span>Scadenze imminenti</span><b class="${b.overdue.length ? 'down' : ''}">${dueSoon}</b><small>${b.overdue.length ? b.overdue.length + ' scadute · ' : ''}prossimi 7 giorni</small></div>
-    <div class="kpi" data-go="#tempo"><span>Ore questa settimana</span><b>${U.fmtNum(wk.min / 60)} h</b><small>obiettivo ${st.settings.weeklyHours || 40} h · fatturabili ${U.fmtNum(wk.bill / 60)} h</small></div>
-    <div class="kpi" data-go="#tempo" data-tip="Compenso orario effettivo\nQuanto vale in media un'ora di lavoro ${esc(pLabel)}: compenso orario di ogni progetto (a fine lavoro, stimato da ore e avanzamento) pesato sulle ore. Le ore senza progetto contano zero."><span>Compenso orario effettivo</span><b>${rate === null ? '—' : fmtEur0(rate) + '/h'}</b><small>${U.fmtNum(ts.min / 60)} h registrate${hv.free ? ' · ' + U.fmtNum(hv.free / 60) + ' h senza progetto' : ''}</small></div>
+  <div class="kpis k4">
+    <div class="kpi hero" data-view="oggi"><span>Da fare oggi</span><b>${b.today.length}</b><small>${doneToday ? doneToday + ' già fatte · ' : ''}${b.today.length ? hrs(U.sum(b.today, remEst)) + ' stimate' : 'nessuna in programma'}</small></div>
+    <div class="kpi" data-view="oggi" data-tip="Attività scadute\nAttività aperte con la data già passata: completale o dagli una nuova data"><span>Scadute</span><b class="${b.overdue.length ? 'down' : ''}">${b.overdue.length}</b><small>${b.overdue.length ? 'da ripianificare' : 'tutto in pari'}</small></div>
+    <div class="kpi" data-view="settimana"><span>Resto della settimana</span><b>${weekOpen.length}</b><small>attività fino a domenica · ${weekDone} fatte</small></div>
+    <div class="kpi" data-view="settimana" data-tip="Carico della settimana\nOre stimate ancora da fare sulle attività scadute e in scadenza fino a domenica, contro le ore che ti restano (ore settimanali meno quelle già registrate)"><span>Carico della settimana</span><b class="${loadMin > leftMin ? 'down' : ''}">${hrs(loadMin)}</b><small>su ${hrs(leftMin)} disponibili${noEstWeek ? ' · ' + noEstWeek + ' senza stima' : ''}</small></div>
+    <div class="kpi" data-go="#tempo"><span>Ore lavorate</span><b>${hrs(wk.min)}</b><small>questa settimana · obiettivo ${weeklyH} h</small></div>
+    <div class="kpi" data-view="tutte" data-tip="Senza data\nAttività aperte che non hai ancora messo in calendario"><span>Da pianificare</span><b>${b.nodate.length}</b><small>attività senza data</small></div>
+    <div class="kpi" data-go="#progetti"><span>Progetti in corso</span><b>${activeP.length}</b><small>${lateP ? lateP + ' in ritardo · ' : ''}${noNextP ? noNextP + ' senza prossima azione' : 'tutti con un prossimo passo'}</small></div>
+    <div class="kpi" data-go="#opportunita"><span>Bandi e follow-up</span><b>${opp14.length + fu.length}</b><small>${opp14.length} ${opp14.length === 1 ? 'scadenza' : 'scadenze'} in 14 gg · ${fu.length} follow-up</small></div>
   </div>
   <div class="grid g2 first">
-    <div class="card"><h3>Scrivania di oggi<span class="grow"></span><a href="#attivita" class="small muted">Tutte le attività</a></h3>
+    <div class="card"><h3>Scrivania di oggi<span class="grow"></span><a href="#attivita" class="small muted" data-view="oggi">Tutte le attività</a></h3>
       <form class="qadd" data-qadd style="margin-bottom:8px"><input class="ctl" name="t" placeholder="Aggiungi al volo… (domani, 15:30, !alta, #progetto)" autocomplete="off" aria-label="Nuova attività"></form>
-      ${desk(st)}</div>
+      ${desk(sa)}</div>
     <div class="card"><h3>Punti di attenzione<span class="grow"></span><small>${att.length || 'tutto in ordine'}</small></h3>
-      ${att.length ? `<div class="tasks">${att.map((a, i) => `<button class="task" data-att="${i}" style="text-align:left;border:0;background:none;width:100%;cursor:pointer;grid-template-columns:20px minmax(0,1fr) auto"><span class="dot" style="width:9px;height:9px;background:var(--${a.lvl === 'late' ? 'danger' : a.lvl === 'warn' ? 'warn' : 'ink3'})"></span><span class="tt"><span>${esc(a.txt)}</span><span class="meta"><span>${esc(a.sub || '')}</span></span></span>${ui.icon('right', 'faint')}</button>`).join('')}</div>` : '<div class="empty small"><b>Niente da segnalare</b>Scadenze, fatture e progetti sono sotto controllo.</div>'}
+      ${att.length ? `<div class="tasks">${att.map((a, i) => `<button class="task" data-att="${i}" style="text-align:left;border:0;background:none;width:100%;cursor:pointer;grid-template-columns:20px minmax(0,1fr) auto"><span class="dot" style="width:9px;height:9px;background:var(--${a.lvl === 'late' ? 'danger' : a.lvl === 'warn' ? 'warn' : 'ink3'})"></span><span class="tt"><span>${esc(a.txt)}</span><span class="meta"><span>${esc(a.sub || '')}</span></span></span>${ui.icon('right', 'faint')}</button>`).join('')}</div>` : '<div class="empty small"><b>Niente da segnalare</b>Scadenze, progetti e tempi sono sotto controllo.</div>'}
     </div>
   </div>
-  <div class="grid g32">
-    <div class="card"><h3>Andamento economico mensile<span class="grow"></span><small>ultimi 12 mesi</small></h3><div data-chart="monthly"></div>${Ch.legend([
-      { name: 'Incassi', color: Ch.C.s1 },
-      { name: 'Spese', color: Ch.C.s2 },
-      { name: 'Margine (incassi − spese)', color: 'var(--ink3)', line: true },
-    ])}</div>
-    <div class="card"><h3>Previsione entrate<span class="grow"></span><small>${fmtEur0(fc.total)} previste · ${fmtEur0(fc.pipelineTotal)} da opportunità</small></h3><div data-chart="forecast"></div>${Ch.legend([...(fc.rows.some((r) => r.crediti) ? [{ name: 'Fatture da incassare', color: Ch.C.s1 }] : []), { name: 'Entrate previste', color: Ch.C.s3 }, { name: 'Opportunità × probabilità', color: Ch.C.s2 }])}${pf.total > fc.total ? `<p class="small muted" style="margin:8px 0 0">Altri ${fmtEur0(pf.total - fc.total)} di compensi concordati non hanno ancora una data: aggiungi entrate previste ai progetti.</p>` : ''}</div>
+  <div class="grid g2">
+    <div class="card"><h3>Prossimi 7 giorni<span class="grow"></span><small>ore stimate su ore disponibili</small></h3>${agenda(days, b.overdue.length)}</div>
+    <div class="card"><h3>Progetti in corso<span class="grow"></span><a href="#progetti" class="small muted">Tutti i progetti</a></h3>${projects(st, stats, activeP)}</div>
   </div>
-  <div class="card"><h3>Avanzamento degli obiettivi<span class="grow"></span><a href="#obiettivi" class="small muted">Obiettivi e strategia</a></h3>${
-    goals.length ? goalsHtml(goals, st, ledger, tp_, true) : `<div class="empty small">Nessun obiettivo ancora. <a href="#obiettivi">Crea gli obiettivi dal tuo piano</a> (3.000 € netti al mese divisi per area).</div>`
-  }</div>
-  <div class="grid g3">
-    <div class="card"><h3>Incassi per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(byArea(ledger, range, 'incasso'), fmtEur0, st.settings.split)}</div>
+  <div class="grid g2">
+    <div class="card"><h3>Attività completate<span class="grow"></span><small>ultime 8 settimane</small></h3><div data-chart="done"></div></div>
     <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
-    <div class="card"><h3>Redditività dei progetti<span class="grow"></span><small>€ per ora</small></h3>${profit(st, stats, area)}</div>
   </div></div>`;
 
-  const keys = calc.monthsBetween(U.addMonths(U.startOfMonth(t), -11), U.endOfMonth(t));
-  const mo = calc.monthly(ledger, area, keys);
-  Ch.columns(root.querySelector('[data-chart=monthly]'), {
-    keys,
-    series: [
-      { name: 'Incassi', color: Ch.C.s1, values: mo.map((r) => r.incassi) },
-      { name: 'Spese', color: Ch.C.s2, values: mo.map((r) => r.spese) },
-    ],
-    line: { name: 'Margine', color: 'var(--ink3)', dash: '4 3', values: mo.map((r) => r.margine) },
-  });
-  Ch.columns(root.querySelector('[data-chart=forecast]'), {
-    keys: fc.rows.map((r) => r.key),
-    stacked: true,
-    series: [
-      ...(fc.rows.some((r) => r.crediti) ? [{ name: 'Fatture da incassare', color: Ch.C.s1, values: fc.rows.map((r) => r.crediti) }] : []),
-      { name: 'Entrate previste', color: Ch.C.s3, values: fc.rows.map((r) => r.previste) },
-      { name: 'Opportunità ponderate', color: Ch.C.s2, values: fc.rows.map((r) => r.pipeline) },
-    ],
-  });
+  // ritmo: attività completate per settimana
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) weeks.push(U.addDays(wFrom, -7 * i));
+  const doneW = weeks.map((w) => all.filter((x) => x.status === 'fatto' && x.done >= w && x.done <= U.addDays(w, 6)).length);
+  const chartEl = root.querySelector('[data-chart=done]');
+  if (doneW.some(Boolean))
+    Ch.columns(chartEl, {
+      keys: weeks,
+      labels: weeks.map((w, i) => (i === weeks.length - 1 ? 'questa' : U.parse(w).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }))),
+      series: [{ name: 'Attività completate', color: Ch.C.s1, values: doneW }],
+      height: 190,
+      fmt: (v) => U.fmtNum(Math.round(v)),
+      axisFmt: (v) => U.fmtNum(Math.round(v)),
+      max: Math.max(4, Math.ceil(Math.max(...doneW) / 4) * 4),
+    });
+  else chartEl.innerHTML = '<div class="empty small"><b>Ancora nessuna attività completata</b>Spunta le attività fatte: qui vedrai il tuo ritmo settimana per settimana.</div>';
+
+  const goView = (v, ref) => {
+    showView(v, ref);
+    location.hash = '#attivita';
+  };
   root.querySelectorAll('[data-go]').forEach((el) => el.dataset.go && el.addEventListener('click', () => (location.hash = el.dataset.go)));
+  root.querySelectorAll('[data-view]').forEach((el) =>
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      goView(el.dataset.view);
+    })
+  );
+  root.querySelectorAll('[data-agday]').forEach((el) => el.addEventListener('click', () => goView(el.dataset.agday === t ? 'oggi' : 'settimana', el.dataset.agday)));
   root.querySelectorAll('[data-att]').forEach((el) =>
     el.addEventListener('click', () => {
       const a = att[Number(el.dataset.att)];
       if (a.open) openProject(a.open, a.tab || 'panoramica');
       else if (a.opp) ctx.openOpp(a.opp);
+      else if (a.view) goView(a.view, a.ref);
       else location.hash = a.go;
     })
   );
@@ -175,8 +196,7 @@ export function render(root, ctx) {
     }
   });
   bindTasks(root);
-  root.querySelectorAll('[data-targets]').forEach((b) => b.addEventListener('click', () => F.openTargets()));
-  root.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => openGoal(b.dataset.goal)));
+  root.querySelectorAll('[data-targets]').forEach((el) => el.addEventListener('click', () => F.openTargets()));
   G.ensureRange(t, t);
 }
 
@@ -196,31 +216,51 @@ function desk(st) {
     .map((x) => {
       const p = st.projects[x.project];
       const late = x.due < t;
-      return `<div class="task"><button class="tick" data-tick="${x.id}" aria-label="Completa: ${esc(x.title)}"></button><div class="tt" data-task="${x.id}"><span>${x.prio === 'alta' ? '<i class="prio alta"></i> ' : ''}${esc(x.title)}</span><span class="meta">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : ''}${late ? `<span class="late-t">scaduta ${esc(U.relDay(x.due))}</span>` : x.time ? `<span>${esc(x.time)}</span>` : ''}${tt[x.id] ? `<span>${fmtMin(tt[x.id])}</span>` : ''}</span></div><div class="side-m"><button class="btn sm icon ghost" data-play="${x.id}" aria-label="Avvia timer">${ui.icon('play')}</button></div></div>`;
+      const cli = x.client && U.norm(x.client) !== U.norm(p?.client || '') ? x.client : '';
+      return `<div class="task"><button class="tick" data-tick="${x.id}" aria-label="Completa: ${esc(x.title)}"></button><div class="tt" data-task="${x.id}"><span>${x.prio === 'alta' ? '<i class="prio alta"></i> ' : ''}${esc(x.title)}</span><span class="meta">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : x.area ? ui.areaTag(x.area) : ''}${cli ? `<span>${esc(cli)}</span>` : ''}${late ? `<span class="late-t">scaduta ${esc(U.relDay(x.due))}</span>` : x.time ? `<span>${esc(x.time)}</span>` : ''}${tt[x.id] ? `<span>${fmtMin(tt[x.id])}</span>` : ''}</span></div><div class="side-m"><button class="btn sm icon ghost" data-play="${x.id}" aria-label="Avvia timer">${ui.icon('play')}</button></div></div>`;
     })
     .join('')}</div>${list.length > 9 ? `<div class="small faint" style="margin:6px">e altre ${list.length - 9}</div>` : ''}`;
 }
 
-function byArea(ledger, range, kind) {
-  const v = { domotek: 0, needle: 0, dianica: 0, '': 0 };
-  for (const e of ledger) if (e.kind === kind && calc.inRange(e.date, range)) v[e.area in v ? e.area : ''] += e.amount;
-  return v;
+// Agenda dei prossimi 7 giorni con il carico di ogni giorno
+function agenda(days, overdueN) {
+  return `<div class="agenda">${days
+    .map((d, i) => {
+      const n = d.tasks.length;
+      const pct = d.cap ? Math.min(100, (d.min / d.cap) * 100) : d.min ? 100 : 0;
+      const names = d.tasks.slice(0, 2).map((x) => esc(x.title)).join(' · ') + (n > 2 ? ` · +${n - 2}` : '');
+      const extra = i === 0 && overdueN ? `<span class="late-t"> + ${overdueN} scadute</span>` : '';
+      const loadTxt = d.cap ? `${hrs(d.min)} / ${hrs(d.cap)}` : d.min ? `${hrs(d.min)} nel weekend` : 'weekend';
+      return `<button class="agrow ${d.over ? 'over' : ''} ${d.cap ? '' : 'wkend'}" data-agday="${d.date}" aria-label="${esc(dayName(d.date))}: ${n} attività, ${esc(loadTxt)}">
+        <span class="agd"><b>${esc(dayName(d.date))}</b><small>${esc(dayShort(d.date))}</small></span>
+        <span class="agb"><span class="agn">${n ? `${n} ${n === 1 ? 'attività' : 'attività'}` : '<span class="faint">libero</span>'}${d.noEst ? `<span class="faint"> · ${d.noEst} senza stima</span>` : ''}${extra}</span>${n ? `<span class="agl">${names}</span>` : ''}</span>
+        <span class="agload"><span class="prog"><i style="width:${pct.toFixed(0)}%;background:var(${d.over ? '--danger' : '--ink2'})"></i></span><small class="${d.over ? 'late-t' : ''}">${esc(loadTxt)}</small></span>
+      </button>`;
+    })
+    .join('')}</div>`;
 }
 
-function profit(st, stats, area) {
-  const rows = Object.values(st.projects)
-    .filter((p) => stats[p.id].rateEff !== null && stats[p.id].hours >= 1 && (area === 'all' || p.area === area))
-    .sort((a, b) => stats[b.id].rateEff - stats[a.id].rateEff)
-    .slice(0, 7)
-    .map((p) => ({
-      label: p.name,
-      area: p.area,
-      value: Math.max(0, stats[p.id].rateEff),
-      valueLabel: fmtEur0(stats[p.id].rateEff) + '/h',
-      open: p.id,
-      tip: `${p.name}\n${fmtEur0(stats[p.id].rateEff)}/h effettivi${stats[p.id].ratePlan ? ` · previsti ${fmtEur0(stats[p.id].ratePlan)}/h` : ''}\nmargine ${fmtEur0(stats[p.id].margine)} su ${U.fmtNum(stats[p.id].hours)} h`,
-    }));
-  return Ch.hbars(rows, { empty: 'Registra ore sui progetti per vedere quanto rende ogni ora.' });
+// Progetti in corso: prossima azione, avanzamento e consegna
+function projects(st, stats, list) {
+  if (!list.length) return '<div class="empty small"><b>Nessun progetto in corso</b>Crea un progetto o cambia lo stato di uno esistente in "In corso".</div>';
+  const t = today();
+  const rows = [...list].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.name.localeCompare(b.name, 'it'));
+  const openT = Object.values(st.tasks)
+    .filter((x) => x.status !== 'fatto' && x.project)
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  return `<div class="plist">${rows
+    .slice(0, 8)
+    .map((p) => {
+      const s = stats[p.id] || {};
+      const nt = openT.find((x) => x.project === p.id);
+      const next = nt ? `${esc(nt.title)}${nt.due ? ` <span class="${nt.due < t ? 'late-t' : 'faint'}">· ${esc(U.relDay(nt.due))}</span>` : ''}` : p.nextAction ? esc(p.nextAction) : '<span class="warn-t">Nessuna prossima azione</span>';
+      const prog = Math.max(0, Math.min(100, Number(p.progress) || 0));
+      return `<button class="prow" data-open="${p.id}">
+        <span class="pn"><i class="dot ${p.area}"></i><b>${esc(p.name)}</b>${p.client ? `<small>${esc(p.client)}</small>` : ''}</span>
+        <span class="pd ${s.overdue ? 'late-t' : 'faint'}" title="${p.due ? (s.overdue ? 'Consegna passata: ' : 'Consegna ') + esc(U.fmtDate(p.due)) : ''}">${p.due ? (s.overdue ? '⚠ ' : '') + esc(U.fmtDateShort(p.due)) : 'senza consegna'}</span>
+        <span class="pa">${next}</span>
+        <span class="pp"><span class="prog"><i style="width:${prog}%;background:var(--${p.area || 'ink2'})"></i></span><small>${prog}%</small></span>
+      </button>`;
+    })
+    .join('')}</div>${rows.length > 8 ? `<div class="small faint" style="margin:6px 4px 0">e altri ${rows.length - 8} in corso</div>` : ''}`;
 }
-void AREAS;
-void store;

@@ -57,7 +57,7 @@ function niceMax(v) {
   for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
   return 10 * p;
 }
-function drawColumns(el, { keys, labels, series, stacked, line, height = 220, fmt = fmtEur0 }) {
+function drawColumns(el, { keys, labels, series, stacked, line, height = 220, fmt = fmtEur0, axisFmt = fmtEurK, max: fixedMax }) {
   const lab = (i, long) => (labels ? labels[i] : monthLabel(keys[i], long));
   const W = Math.max(280, el.clientWidth);
   const H = height;
@@ -67,7 +67,7 @@ function drawColumns(el, { keys, labels, series, stacked, line, height = 220, fm
   const n = keys.length;
   const totals = keys.map((_, i) => (stacked ? series.reduce((a, s) => a + (s.values[i] || 0), 0) : Math.max(...series.map((s) => s.values[i] || 0))));
   const lineVals = line ? line.values : [];
-  const max = niceMax(Math.max(...totals, ...lineVals, 0));
+  const max = fixedMax || niceMax(Math.max(...totals, ...lineVals, 0));
   const min = line ? Math.min(0, ...lineVals) : 0;
   const span = max - (min < 0 ? niceMax(-min) * -1 : 0);
   const lo = min < 0 ? -niceMax(-min) : 0;
@@ -80,7 +80,7 @@ function drawColumns(el, { keys, labels, series, stacked, line, height = 220, fm
   for (let i = 0; i <= 4; i++) {
     const v = lo + ((max - lo) * i) / 4;
     const yy = y(v);
-    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}"/><text x="${pad.l - 6}" y="${yy + 4}" text-anchor="end">${esc(fmtEurK(v))}</text>`;
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}"/><text x="${pad.l - 6}" y="${yy + 4}" text-anchor="end">${esc(axisFmt(v))}</text>`;
   }
   s += '</g>';
   const every = n > 8 && W < 560 ? 2 : 1;

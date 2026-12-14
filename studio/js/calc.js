@@ -536,3 +536,34 @@ export function areaShares(values) {
 
 // Cliente di un'attività: il suo, altrimenti quello del progetto
 export const taskClient = (t, st) => t.client || st.projects[t.project]?.client || '';
+
+// ---------- Carico di lavoro ----------
+// Area di un'attività: quella del progetto, altrimenti la sua
+export const taskArea = (st, t) => st.projects[t.project]?.area || t.area || '';
+// Giorno per giorno: attività aperte in scadenza e ore stimate ancora da fare,
+// confrontate con le ore disponibili (ore settimanali / 5 nei giorni feriali).
+export function workload(st, from, n = 7, area = 'all') {
+  const tt = taskTime(st);
+  const cap = ((Number(st.settings.weeklyHours) || 40) / 5) * 60;
+  const days = [];
+  for (let i = 0; i < n; i++) {
+    const d = addDays(from, i);
+    const wd = parse(d).getDay();
+    days.push({ date: d, tasks: [], min: 0, noEst: 0, cap: wd === 0 || wd === 6 ? 0 : cap });
+  }
+  const idx = new Map(days.map((x, i) => [x.date, i]));
+  for (const t of Object.values(st.tasks)) {
+    if (isDone(t) || !t.due || !idx.has(t.due)) continue;
+    if (area && area !== 'all' && taskArea(st, t) !== area) continue;
+    const day = days[idx.get(t.due)];
+    day.tasks.push(t);
+    const est = Number(t.est) || 0;
+    if (est) day.min += Math.max(0, est - (tt[t.id] || 0));
+    else day.noEst++;
+  }
+  for (const day of days) {
+    day.tasks.sort((a, b) => (a.prio === 'alta' ? 0 : 1) - (b.prio === 'alta' ? 0 : 1) || (a.time || '99').localeCompare(b.time || '99'));
+    day.over = day.min > day.cap;
+  }
+  return days;
+}

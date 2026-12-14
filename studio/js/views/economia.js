@@ -18,6 +18,7 @@ export function render(root, ctx, sub) {
   const fc = calc.forecastAll(ledger, st, area, 6);
   const contr = U.sum(Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area)), (p) => p.fee);
   const pl = ctx.periodName.toLowerCase();
+  const al = moneyAlerts(ctx);
   root.innerHTML = `
     <p class="note" style="margin:0 0 12px">Tutti i valori sono <b>i tuoi compensi</b>, non il fatturato di DOMOTEK o NEEDLE: i budget complessivi dei progetti restano a parte, solo come informazione.</p>
     <div class="kpis" style="margin-bottom:14px">
@@ -29,6 +30,7 @@ export function render(root, ctx, sub) {
       <div class="kpi" data-tip="Margine operativo\nIncassi − spese varie"><span>Margine operativo</span><b>${fmtEur0(tp.margine)}</b><small>incassi − spese varie</small></div>
       <div class="kpi hero" style="grid-column:span 1" data-tip="Netto di cassa\nIncassi − spese varie − spese generali"><span>Netto di cassa</span><b>${fmtEur0(tp.nettoCassa)}</b><small>dopo tasse e Inarcassa · ${esc(pl)}</small></div>
     </div>
+    ${alertsHtml(al)}
     <div class="toolbar"><div class="seg" role="tablist">${[
       ['movimenti', 'Movimenti'],
       ['scadenzario', 'Scadenzario'],
@@ -40,6 +42,13 @@ export function render(root, ctx, sub) {
       .join('')}</div><span class="grow"></span>
       ${['incasso', 'spesa', 'prevista'].map((t) => `<button class="btn sm ${t === 'incasso' ? 'primary' : ''}" data-new="${t}">${ui.icon('plus')}${{ incasso: 'Incasso', spesa: 'Spesa', prevista: 'Prevista' }[t]}</button>`).join('')}</div>
     <div data-body></div>`;
+  root.querySelectorAll('[data-malert]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const a = al[Number(el.dataset.malert)];
+      if (a.open) openProject(a.open, 'economia');
+      else location.hash = a.go;
+    })
+  );
   const body = root.querySelector('[data-body]');
   if (V.tab === 'scadenzario') body.innerHTML = scadenzario(ledger, area);
   else if (V.tab === 'commesse') body.innerHTML = commesse(st, stats, area);
@@ -259,4 +268,30 @@ function bind(root, ctx) {
   );
   void AREAS;
   void store;
+}
+
+// Punti di attenzione economici (stanno qui e non nella dashboard, che è solo operativa)
+function moneyAlerts(ctx) {
+  const { st, stats, ledger, netto } = ctx;
+  const area = ctx.area || 'all';
+  const inA = (x) => area === 'all' || x.area === area;
+  const t = U.today();
+  const out = [];
+  const overdueInv = ledger.filter((e) => e.kind === 'fattura' && !e.paid && (e.due || e.date) < t && inA(e));
+  if (overdueInv.length) out.push({ lvl: 'late', txt: `${overdueInv.length} fatture scadute da incassare`, sub: fmtEur0(U.sum(overdueInv, (e) => e.amount)) + ' · ' + overdueInv.slice(0, 2).map((e) => e.client || e.label).join(', '), go: '#economia/scadenzario' });
+  const sal = Object.values(st.projects).filter((p) => inA(p) && stats[p.id]?.salDaFatturare > 0 && p.status !== 'archiviato');
+  if (sal.length) out.push({ lvl: 'warn', txt: `Lavoro maturato non ancora incassato: ${fmtEur0(U.sum(sal, (p) => stats[p.id].salDaFatturare))}`, sub: sal.map((p) => `${p.name} ${fmtEur0(stats[p.id].salDaFatturare)}`).slice(0, 3).join(' · '), open: sal[0].id });
+  const prevLate = ledger.filter((e) => e.kind === 'prevista' && e.date < t && inA(e));
+  if (prevLate.length) out.push({ lvl: 'warn', txt: `${prevLate.length} entrate previste con la data già passata`, sub: 'Segnale come incassate o sposta la data', go: '#economia/scadenzario' });
+  if (netto?.items?.length) {
+    const un = ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind === 'incasso');
+    if (un.length) out.push({ lvl: 'info', txt: `${un.length} incassi di Netto Pro da assegnare a una commessa`, sub: 'Il gestionale impara dai clienti ricorrenti', go: '#economia/netto' });
+  }
+  return out;
+}
+function alertsHtml(al) {
+  if (!al.length) return '';
+  return `<div class="card" style="margin-bottom:14px;padding:10px 12px"><div class="tasks">${al
+    .map((a, i) => `<button class="task" data-malert="${i}" style="text-align:left;border:0;background:none;width:100%;cursor:pointer;grid-template-columns:20px minmax(0,1fr) auto"><span class="dot" style="width:9px;height:9px;background:var(--${a.lvl === 'late' ? 'danger' : a.lvl === 'warn' ? 'warn' : 'ink3'})"></span><span class="tt"><span>${esc(a.txt)}</span><span class="meta"><span>${esc(a.sub || '')}</span></span></span>${ui.icon('right', 'faint')}</button>`)
+    .join('')}</div></div>`;
 }

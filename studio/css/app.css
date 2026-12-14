@@ -349,3 +349,30 @@ table.tbl{width:100%;border-collapse:collapse}
 @media print{.side,.top,.tabbar{display:none}.app{display:block}}
 
 .note-box{padding:10px 12px;border-radius:10px;background:var(--fill);border:1px solid var(--line);font-size:13px;line-height:1.45}
+
+/* Dashboard operativa */
+.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis.k4 .kpi.hero{grid-column:auto}
+.warn-t{color:var(--warn)}
+.agenda,.plist{display:flex;flex-direction:column}
+.agrow,.prow{border:0;background:none;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border-bottom:1px solid var(--line);padding:9px 6px;border-radius:0}
+.agrow:last-child,.prow:last-child{border-bottom:0}
+.agrow:hover,.prow:hover{background:var(--fill)}
+.agrow{display:grid;grid-template-columns:96px minmax(0,1fr) 118px;gap:12px;align-items:center}
+.agrow.wkend .agd b{color:var(--ink2)}
+.agd b{display:block;font-size:13.5px;font-weight:600}.agd small{font-size:11.5px;color:var(--ink3)}
+.agb{min-width:0}.agn{display:block;font-size:13px}
+.agl{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.agload small{display:block;font-size:11.5px;color:var(--ink2);margin-top:4px;text-align:right;white-space:nowrap}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"pn pd" "pa pp";gap:3px 14px;align-items:center}
+.prow .pn{grid-area:pn;min-width:0;display:flex;align-items:baseline;gap:7px;white-space:nowrap;overflow:hidden}
+.prow .pn b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis}.prow .pn small{font-size:12px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
+.prow .pn .dot{flex:none;align-self:center}
+.prow .pd{grid-area:pd;font-size:12px;white-space:nowrap;text-align:right}
+.prow .pa{grid-area:pa;min-width:0;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:15px}
+.prow .pp{grid-area:pp;display:flex;align-items:center;gap:8px;width:118px}.prow .pp .prog{flex:1}.prow .pp small{font-size:11.5px;color:var(--ink2);width:30px;text-align:right}
+@media (max-width:980px){.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:700px){
+  .prow .pn small{display:none}
+  .agrow{grid-template-columns:74px minmax(0,1fr) 86px;gap:8px}
+  .prow .pp{width:90px}
+}

@@ -9,6 +9,12 @@ import { bindTasks } from './progetti.js';
 
 const { esc, AREAS, fmtMin, today } = U;
 const V = { view: localStorage.getItem('studio-tview') || 'oggi', ref: null, sort: { key: 'due', dir: 'asc' }, status: 'aperte', prio: '', q: '' };
+// Apre la vista scelta (usato dalla dashboard)
+export function showView(v, ref) {
+  V.view = v;
+  V.ref = ref || null;
+  localStorage.setItem('studio-tview', v);
+}
 
 function row(t, st, tt, opt = {}) {
   const p = st.projects[t.project];
