@@ -5,4 +5,4 @@ App per le finanze personali. Qui ci sono solo i file già pronti per il web (ne
 - Versione dipendente: `dipendente/`
 - Versione partita IVA: `pro/`
 
-Ultimo aggiornamento: 9 dicembre 2026 (nuovo nome Netto, ex SAL LIFE, e nuova icona).
+Ultimo aggiornamento: 14 dicembre 2026 (nuova icona con portafoglio).
