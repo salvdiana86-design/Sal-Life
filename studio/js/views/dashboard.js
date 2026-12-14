@@ -7,6 +7,7 @@ import * as F from '../forms.js';
 import * as Ch from '../charts.js';
 import * as G from '../gcal.js';
 import { openProject, bindTasks } from './progetti.js';
+import { goalsHtml, openGoal } from './obiettivi.js';
 
 const { esc, AREAS, fmtEur0, fmtMin, today } = U;
 
@@ -34,6 +35,13 @@ export function attention(ctx) {
     const un = ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && (e.kind === 'incasso' || e.kind === 'fattura' || e.kind === 'spesa'));
     if (un.length) out.push({ lvl: 'info', txt: `${un.length} movimenti di Netto Pro da abbinare`, sub: 'Indica progetto o area: il gestionale impara dai clienti', go: '#economia/netto' });
   }
+  const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= t);
+  if (fu.length) out.push({ lvl: 'warn', txt: `${fu.length} follow-up da fare`, sub: fu.slice(0, 3).map((c) => c.name).join(' · '), go: '#clienti' });
+  const os = calc.oppStats(st, 'all');
+  const urgent = os.dueSoon.filter((o) => o.due <= U.addDays(t, 7));
+  if (urgent.length) out.push({ lvl: 'late', txt: `${urgent.length} ${urgent.length === 1 ? 'scadenza' : 'scadenze'} di bandi o proposte entro 7 giorni`, sub: urgent.map((o) => `${o.name} (${U.relDay(o.due)})`).join(' · '), opp: urgent[0].id });
+  if (os.overdue.length) out.push({ lvl: 'warn', txt: `${os.overdue.length} opportunità aperte con scadenza passata`, sub: 'Aggiorna la fase o la data', go: '#opportunita' });
+  if (os.noAction.length) out.push({ lvl: 'info', txt: `${os.noAction.length} opportunità senza prossima azione`, sub: os.noAction.slice(0, 3).map((o) => o.name).join(' · '), opp: os.noAction[0].id });
   // giorni lavorativi recenti senza ore registrate
   const days = [];
   for (let i = 1; i <= 7 && days.length < 5; i++) {
@@ -74,7 +82,10 @@ export function render(root, ctx) {
   const tp = calc.totals(ledger, range, area);
   const pf = calc.portfolio(st, stats, area);
   const cr = calc.credits(ledger, area);
-  const fc = calc.forecast(ledger, area, 6);
+  const fc = calc.forecastAll(ledger, st, area, 6);
+  const os = calc.oppStats(st, area);
+  const goals = Object.values(st.goals);
+  const tp_ = calc.taxParams(st, ctx.netto);
   const ts = calc.timeStats(st, range, area);
   const wk = calc.timeStats(st, { from: U.startOfWeek(t), to: U.addDays(U.startOfWeek(t), 6) }, area);
   const activeP = Object.values(st.projects).filter((p) => p.status === 'in_corso' && (area === 'all' || p.area === area));
@@ -94,6 +105,7 @@ export function render(root, ctx) {
     <div class="kpi" data-go="#progetti" data-tip="Compensi ancora da incassare\nCompensi concordati sui progetti aperti meno quanto già incassato"><span>Da incassare</span><b>${fmtEur0(pf.total)}</b><small>${cr.total ? 'fatture aperte ' + fmtEur0(cr.total) : pf.n + ' progetti'}</small></div>
     <div class="kpi" data-go="#economia/scadenzario" data-tip="Entrate previste\nCrediti alla scadenza + entrate previste, prossimi 6 mesi"><span>Entrate previste</span><b>${fmtEur0(fc.total)}</b><small>prossimi 6 mesi</small></div>
     <div class="kpi" data-go="#economia"><span>Spese professionali</span><b>${fmtEur0(tp.spese)}</b><small>${esc(pLabel)}${tp.fiscale ? ' · tasse a parte ' + fmtEur0(tp.fiscale) : ''}</small></div>
+    <div class="kpi" data-go="#opportunita" data-tip="Opportunità in corso\nValore ponderato = compenso possibile × probabilità"><span>Opportunità in corso</span><b>${os.active.length}</b><small>potenziale ${fmtEur0(os.potenziale)} · ponderato ${fmtEur0(os.ponderato)}</small></div>
     <div class="kpi" data-go="#progetti"><span>Progetti attivi</span><b>${activeP.length}</b><small>${Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area)).length} aperti in totale</small></div>
     <div class="kpi" data-go="#attivita"><span>Scadenze imminenti</span><b class="${b.overdue.length ? 'down' : ''}">${dueSoon}</b><small>${b.overdue.length ? b.overdue.length + ' scadute · ' : ''}prossimi 7 giorni</small></div>
     <div class="kpi" data-go="#tempo"><span>Ore questa settimana</span><b>${U.fmtNum(wk.min / 60)} h</b><small>obiettivo ${st.settings.weeklyHours || 40} h · fatturabili ${U.fmtNum(wk.bill / 60)} h</small></div>
@@ -113,11 +125,15 @@ export function render(root, ctx) {
       { name: 'Spese', color: Ch.C.s2 },
       { name: 'Margine (incassi − spese)', color: 'var(--ink3)', line: true },
     ])}</div>
-    <div class="card"><h3>Previsione entrate<span class="grow"></span><small>${fmtEur0(fc.total)} in 6 mesi</small></h3><div data-chart="forecast"></div>${Ch.legend([
+    <div class="card"><h3>Previsione entrate<span class="grow"></span><small>${fmtEur0(fc.total)} certe · ${fmtEur0(fc.pipelineTotal)} da opportunità</small></h3><div data-chart="forecast"></div>${Ch.legend([
       { name: 'Fatture da incassare', color: Ch.C.s1 },
       { name: 'Entrate previste', color: Ch.C.s2 },
+      { name: 'Opportunità × probabilità', color: '#E4DED3' },
     ])}${pf.total > fc.total ? `<p class="small muted" style="margin:8px 0 0">Altri ${fmtEur0(pf.total - fc.total)} di compensi concordati non hanno ancora una data: aggiungi entrate previste ai progetti.</p>` : ''}</div>
   </div>
+  <div class="card"><h3>Avanzamento degli obiettivi<span class="grow"></span><a href="#obiettivi" class="small muted">Obiettivi e strategia</a></h3>${
+    goals.length ? goalsHtml(goals, st, ledger, tp_, true) : `<div class="empty small">Nessun obiettivo ancora. <a href="#obiettivi">Crea gli obiettivi dal tuo piano</a> (3.000 € netti al mese divisi per area).</div>`
+  }</div>
   <div class="grid g3">
     <div class="card"><h3>Fatturato per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(byArea(ledger, range, 'fattura'), fmtEur0, st.settings.split)}</div>
     <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
@@ -140,6 +156,7 @@ export function render(root, ctx) {
     series: [
       { name: 'Fatture da incassare', color: Ch.C.s1, values: fc.rows.map((r) => r.crediti) },
       { name: 'Entrate previste', color: Ch.C.s2, values: fc.rows.map((r) => r.previste) },
+      { name: 'Opportunità ponderate', color: '#E4DED3', values: fc.rows.map((r) => r.pipeline) },
     ],
   });
   root.querySelectorAll('[data-go]').forEach((el) => el.dataset.go && el.addEventListener('click', () => (location.hash = el.dataset.go)));
@@ -147,6 +164,7 @@ export function render(root, ctx) {
     el.addEventListener('click', () => {
       const a = att[Number(el.dataset.att)];
       if (a.open) openProject(a.open, a.tab || 'panoramica');
+      else if (a.opp) ctx.openOpp(a.opp);
       else location.hash = a.go;
     })
   );
@@ -163,6 +181,7 @@ export function render(root, ctx) {
   });
   bindTasks(root);
   root.querySelectorAll('[data-targets]').forEach((b) => b.addEventListener('click', () => F.openTargets()));
+  root.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => openGoal(b.dataset.goal)));
   G.ensureRange(t, t);
 }
 

@@ -224,6 +224,14 @@ export function desired() {
       out.push({ key: 'p:' + p.id, ev: { summary: 'Consegna: ' + p.name, description: [p.client ? 'Cliente: ' + p.client : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: p.due }, end: { date: U.addDays(p.due, 1) } } });
     }
   }
+  for (const o of Object.values(st.opps || {})) {
+    if (!o.due || !['individuata', 'contatto', 'valutazione', 'preparazione', 'inviata', 'negoziazione'].includes(o.stage)) continue;
+    out.push({ key: 'o:' + o.id, ev: { summary: 'Scadenza: ' + o.name, description: [o.ente ? 'Ente: ' + o.ente : '', o.nextAction ? 'Prossima azione: ' + o.nextAction : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: o.due }, end: { date: U.addDays(o.due, 1) } } });
+  }
+  for (const c of Object.values(st.contacts || {})) {
+    if (!c.nextFollow) continue;
+    out.push({ key: 'c:' + c.id, ev: { summary: 'Follow-up: ' + c.name, description: [c.ref ? 'Referente: ' + c.ref : '', c.phone ? 'Tel. ' + c.phone : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: c.nextFollow }, end: { date: U.addDays(c.nextFollow, 1) } } });
+  }
   for (const d of out) {
     d.id = evId(d.key);
     d.h = hash(JSON.stringify(d.ev));
@@ -286,7 +294,7 @@ export async function push() {
 
 export function init() {
   store.onChange((ev) => {
-    if (ev.coll === 'tasks' || ev.coll === 'projects' || ev.coll === '*') if (connected()) schedulePush();
+    if (['tasks', 'projects', 'opps', 'contacts', '*'].includes(ev.coll)) if (connected()) schedulePush();
   });
 }
 

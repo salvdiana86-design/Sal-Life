@@ -5,6 +5,8 @@ Si installa su iPhone e PC come app e funziona anche offline.
 
 **Fase 1:** dashboard, progetti e commesse, attività e scadenze, controllo economico, gestione del tempo e impostazioni.
 
+**Fase 2:** clienti e collaboratori (CRM con follow-up), opportunità e bandi con la pipeline commerciale e la trasformazione in progetto, obiettivi e strategia, previsioni economiche con la pipeline ponderata. Il netto stimato usa la stessa formula di Netto Pro per il regime forfettario.
+
 ## Rapporto con Netto
 
 Questa cartella è indipendente da Netto (`dipendente/` e `pro/`): non ne modifica file né dati.
@@ -24,7 +26,7 @@ Non serve nessuna compilazione: i file pubblicati sono i sorgenti.
 - `js/sync.js`, `netto.js`: sincronizzazione cifrata e lettura di Netto Pro.
 - `js/gcal.js`: Google Calendar, con lettura dei calendari e scrittura nel solo calendario "Studio – Gestionale".
 - `js/io.js`: esportazione in Excel, CSV e formato Notion, importazione CSV (anche da Notion) e backup.
-- `js/views/*`: le sezioni dell'app.
+- `js/views/*`: le sezioni dell'app (dashboard, progetti, attività, clienti, opportunità, economia, tempo, obiettivi, impostazioni).
 - `vendor/`: supabase-js 2.120.0 e SheetJS 0.18.5, copiati qui così l'app funziona anche offline.
 
 Per pubblicare un aggiornamento, alza `VERSION` in `sw.js` e in `js/app.js`.

@@ -55,6 +55,39 @@ export const DEFAULT_CATS = [
 // Categorie che non entrano nel margine operativo (servono al reddito netto, Fase 2)
 export const FISCAL_CATS = ['Tasse e imposte', 'Contributi Inarcassa'];
 
+export const CONTACT_TYPES = [
+  { id: 'privato', name: 'Cliente privato' },
+  { id: 'ente', name: 'Ente pubblico' },
+  { id: 'impresa', name: 'Impresa' },
+  { id: 'professionista', name: 'Professionista' },
+  { id: 'associazione', name: 'Associazione' },
+  { id: 'culturale', name: 'Organizzazione culturale' },
+  { id: 'partner', name: 'Partner' },
+  { id: 'potenziale', name: 'Potenziale cliente' },
+];
+export const OPP_KINDS = [
+  { id: 'bando', name: 'Bando pubblico' },
+  { id: 'gara', name: 'Gara di progettazione' },
+  { id: 'affidamento', name: 'Affidamento professionale' },
+  { id: 'preventivo', name: 'Richiesta di preventivo' },
+  { id: 'cliente', name: 'Potenziale cliente' },
+  { id: 'finanziamento', name: 'Finanziamento' },
+  { id: 'collaborazione', name: 'Collaborazione' },
+  { id: 'partenariato', name: 'Partenariato' },
+  { id: 'idea', name: 'Idea progettuale' },
+];
+// Fasi della pipeline commerciale, con la probabilità proposta quando ci entri (modificabile)
+export const OPP_STAGES = [
+  { id: 'individuata', name: 'Opportunità individuata', short: 'Individuata', prob: 10 },
+  { id: 'contatto', name: 'Primo contatto', short: 'Primo contatto', prob: 20 },
+  { id: 'valutazione', name: 'In valutazione', short: 'In valutazione', prob: 30 },
+  { id: 'preparazione', name: 'Proposta in preparazione', short: 'In preparazione', prob: 40 },
+  { id: 'inviata', name: 'Proposta inviata', short: 'Inviata', prob: 50 },
+  { id: 'negoziazione', name: 'Negoziazione', short: 'Negoziazione', prob: 70 },
+  { id: 'acquisita', name: 'Acquisita', short: 'Acquisita', prob: 100 },
+  { id: 'persa', name: 'Non acquisita', short: 'Non acquisita', prob: 0 },
+];
+export const OPP_OPEN = ['individuata', 'contatto', 'valutazione', 'preparazione', 'inviata', 'negoziazione'];
 export const statusName = (list, id) => (list.find((s) => s.id === id) || {}).name || '';
 
 export function uid() {

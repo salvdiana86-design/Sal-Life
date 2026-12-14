@@ -4,12 +4,12 @@ import * as U from './util.js';
 
 export function hasDemo() {
   const st = store.state();
-  return ['projects', 'tasks', 'moves', 'time'].some((c) => Object.values(st[c]).some((r) => r.demo));
+  return ['projects', 'tasks', 'moves', 'time', 'contacts', 'opps', 'goals'].some((c) => Object.values(st[c] || {}).some((r) => r.demo));
 }
 export function removeDemo() {
   const st = store.state();
   const pairs = [];
-  for (const c of ['projects', 'tasks', 'moves', 'time']) for (const r of Object.values(st[c])) if (r.demo) pairs.push([c, r.id]);
+  for (const c of ['projects', 'tasks', 'moves', 'time', 'contacts', 'opps', 'goals']) for (const r of Object.values(st[c] || {})) if (r.demo) pairs.push([c, r.id]);
   store.removeMany(pairs);
   return pairs.length;
 }
@@ -103,4 +103,32 @@ export function loadDemo() {
   tk({ title: 'Definire budget allestimenti', project: id.fest, fase: 'Progetto definitivo' });
   tk({ title: 'Chiusura contabilità finale scuola', project: id.scuola, due: d(-22), status: 'fatto', done: d(-21), fase: 'Contabilità lavori' });
   tk({ title: 'Presentare CILA', project: id.vomero, due: d(-40), status: 'fatto', done: d(-40), fase: 'Pratiche e autorizzazioni' });
+  // contatti
+  const ct = (o) => store.put('contacts', { log: [], demo: true, ...o }).id;
+  const C = {
+    quartieri: ct({ name: 'Associazione Quartieri Vivi', type: 'associazione', ref: 'Marta (presidente)', email: 'info@esempio.it', geo: 'Napoli', areas: ['needle'], lastContact: d(-9), nextFollow: d(5) }),
+    montelago: ct({ name: 'Comune di Montelago', type: 'ente', ref: 'Ufficio tecnico', geo: 'Campania', areas: ['needle', 'dianica'], lastContact: d(-20), nextFollow: d(-2) }),
+    lumen: ct({ name: 'Fondazione Lumen', type: 'culturale', ref: 'Direzione progetti', geo: 'Milano', areas: ['needle'], lastContact: d(-15) }),
+    impresa: ct({ name: 'Impresa Esempio Srl', type: 'impresa', ref: 'Geom. Neri', phone: '081 000 0000', geo: 'Napoli', areas: ['domotek'], lastContact: d(-3) }),
+    bianchi: ct({ name: 'Fam. Bianchi', type: 'privato', geo: 'Napoli', areas: ['dianica'], lastContact: d(-12), nextFollow: d(10) }),
+    verdi: ct({ name: 'Studio Tecnico Verdi', type: 'professionista', ref: 'Ing. Verdi', geo: 'Caserta', areas: ['dianica'], notes: 'Partner per strutture e impianti nelle gare' }),
+    regione: ct({ name: 'Regione Esempio – Ufficio cultura', type: 'ente', geo: 'Campania', areas: ['needle'], nextFollow: d(1) }),
+  };
+  void C;
+  // opportunità
+  const op = (o) => store.put('opps', { links: [], log: [{ id: U.uid(), d: d(-30), t: 'Opportunità individuata' }], demo: true, ...o }).id;
+  const bando = op({ name: 'Bando rigenerazione spazi pubblici 2027', kind: 'bando', area: 'needle', ente: 'Regione Esempio – Ufficio cultura', contact: C.regione, amount: 12000, budget: 150000, due: d(9), expected: d(95), stage: 'preparazione', prob: 40, nextAction: 'Chiudere il partenariato con Quartieri Vivi' });
+  op({ name: 'Gara di progettazione scuola – Montelago', kind: 'gara', area: 'dianica', ente: 'Comune di Montelago', contact: C.montelago, amount: 18000, budget: 1200000, due: d(25), expected: d(130), stage: 'valutazione', prob: 30, nextAction: 'Verificare requisiti e RTP con Studio Verdi' });
+  op({ name: 'Allestimento mostra Fondazione Lumen', kind: 'affidamento', area: 'needle', ente: 'Fondazione Lumen', contact: C.lumen, amount: 5000, expected: d(50), stage: 'inviata', prob: 50, nextAction: 'Sollecitare risposta', nextDate: d(4) });
+  op({ name: 'Consulenza impianti bagni hotel', kind: 'preventivo', area: 'domotek', ente: 'Impresa Esempio Srl', contact: C.impresa, amount: 1500, expected: d(30), stage: 'negoziazione', prob: 70, nextAction: 'Rivedere l’offerta' });
+  op({ name: 'Festival estivo sul lungolago', kind: 'idea', area: 'needle', amount: 3000, stage: 'individuata', prob: 10 });
+  op({ name: 'Workshop di autocostruzione in piazzetta', kind: 'affidamento', area: 'needle', ente: 'Comune di Montelago', contact: C.montelago, amount: 4500, stage: 'acquisita', prob: 100, closed: d(-62), project: id.work });
+  op({ name: 'Concorso piazza del porto', kind: 'gara', area: 'dianica', amount: 9000, stage: 'persa', prob: 0, closed: d(-30), lostReason: 'Classificati terzi' });
+  for (const k of [-12, -8, -5, -2]) store.put('time', { date: d(k), min: 120, opp: bando, area: 'needle', dev: true, bill: false, note: 'Proposta bando', src: 'manuale', demo: true });
+  // obiettivi
+  const gl = (o) => store.put('goals', { demo: true, ...o });
+  gl({ title: 'Netto mensile totale', metric: 'netto', area: '', period: 'mese', target: 3000 });
+  gl({ title: 'Netto mensile NEEDLE', metric: 'netto', area: 'needle', period: 'mese', target: 1500 });
+  gl({ title: 'Ore per nuove opportunità', metric: 'ore_dev', area: '', period: 'mese', target: 16 });
+  gl({ title: 'Incarichi acquisiti nell’anno', metric: 'valore_acq', area: '', period: 'anno', target: 30000 });
 }

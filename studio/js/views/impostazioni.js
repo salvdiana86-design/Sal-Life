@@ -85,7 +85,7 @@ export function render(root, ctx) {
 
   <section class="card"><h3>${ui.icon('flag')} Obiettivi per area<span class="grow"></span><button class="btn sm primary" data-act="targets">Modifica</button></h3>
     <div class="mstats" style="margin-bottom:8px">${AREA_IDS.map((a) => `<div class="mstat"><span><i class="dot ${a}"></i> ${esc(AREAS[a].name)}</span><b>${U.fmtNum(st.settings.split[a])}%</b><small>${U.fmtEur0(((Number(st.settings.targetNet) || 0) * (Number(st.settings.split[a]) || 0)) / 100)} al mese</small></div>`).join('')}</div>
-    <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. La sezione Obiettivi e strategia completa arriva con la Fase 2.</p>
+    <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. Obiettivi, parametri fiscali e confronti sono in <a href="#obiettivi">Obiettivi e strategia</a>.</p>
   </section>
 
   <section class="card"><h3>${ui.icon('settings')} Categorie di spesa</h3>

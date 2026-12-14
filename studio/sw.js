@@ -1,9 +1,9 @@
 // Service worker: l'app funziona anche offline. Le chiamate a Netto/Supabase e Google non passano mai dalla cache.
-const VERSION = 'studio-1.0.1';
+const VERSION = 'studio-1.1.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/calc.js', 'js/netto.js', 'js/sync.js', 'js/ui.js', 'js/charts.js', 'js/forms.js', 'js/gcal.js', 'js/io.js', 'js/demo.js',
-  'js/views/dashboard.js', 'js/views/progetti.js', 'js/views/attivita.js', 'js/views/economia.js', 'js/views/tempo.js', 'js/views/impostazioni.js',
+  'js/views/dashboard.js', 'js/views/progetti.js', 'js/views/attivita.js', 'js/views/economia.js', 'js/views/tempo.js', 'js/views/impostazioni.js', 'js/views/clienti.js', 'js/views/opportunita.js', 'js/views/obiettivi.js',
   'vendor/supabase.js', 'fonts/inter-latin.woff2', 'fonts/inter-latin-ext.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png',
 ];

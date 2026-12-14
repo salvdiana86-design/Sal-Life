@@ -14,19 +14,22 @@ import * as Att from './views/attivita.js';
 import * as Eco from './views/economia.js';
 import * as Tem from './views/tempo.js';
 import * as Imp from './views/impostazioni.js';
+import * as Cli from './views/clienti.js';
+import * as Opp from './views/opportunita.js';
+import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
   { id: 'dashboard', name: 'Dashboard', icon: 'dashboard', view: Dash, filters: true },
   { id: 'progetti', name: 'Progetti e commesse', icon: 'folder', view: Prog, area: true },
   { id: 'attivita', name: 'Attività e scadenze', icon: 'check', view: Att, area: true },
-  { id: 'clienti', name: 'Clienti e collaboratori', icon: 'users', phase: 2 },
-  { id: 'opportunita', name: 'Opportunità e bandi', icon: 'target', phase: 2 },
+  { id: 'clienti', name: 'Clienti e collaboratori', icon: 'users', view: Cli, area: true },
+  { id: 'opportunita', name: 'Opportunità e bandi', icon: 'target', view: Opp, filters: true },
   { id: 'economia', name: 'Controllo economico', icon: 'wallet', view: Eco, filters: true },
   { id: 'tempo', name: 'Gestione del tempo', icon: 'clock', view: Tem, filters: true },
-  { id: 'obiettivi', name: 'Obiettivi e strategia', icon: 'flag', phase: 2 },
+  { id: 'obiettivi', name: 'Obiettivi e strategia', icon: 'flag', view: Obi, filters: true, noArea: true },
   { id: 'documenti', name: 'Documenti', icon: 'file', phase: 3 },
   { id: 'impostazioni', name: 'Impostazioni', icon: 'settings', view: Imp },
 ];
@@ -68,6 +71,10 @@ function buildCtx() {
     rerender: () => render(),
     openProject: (id, tab) => Prog.openProject(id, tab),
     newProject: () => Prog.newProject(),
+    newContact: (d) => Cli.newContact(d),
+    openContact: (id) => Cli.openContact(id),
+    newOpp: (d) => Opp.newOpp(d),
+    openOpp: (id) => Opp.openOpp(id),
     loadDemo: () => {
       D.loadDemo();
       ui.toast('Dati di esempio caricati: li togli da Impostazioni → Dati');
@@ -140,6 +147,14 @@ function navHtml() {
     let cnt = '';
     if (n.id === 'attivita' && (late || todayN)) cnt = `<span class="cnt ${late ? 'alert' : ''}" title="${late} scadute, ${todayN} oggi">${late + todayN}</span>`;
     if (n.id === 'economia' && un) cnt = `<span class="cnt" title="Movimenti Netto da abbinare">${un}</span>`;
+    if (n.id === 'clienti') {
+      const f = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.today()).length;
+      if (f) cnt = `<span class="cnt" title="Follow-up da fare">${f}</span>`;
+    }
+    if (n.id === 'opportunita') {
+      const o = Object.values(st.opps).filter((x) => U.OPP_OPEN.includes(x.stage) && x.due && x.due <= U.addDays(U.today(), 7)).length;
+      if (o) cnt = `<span class="cnt alert" title="Scadenze entro 7 giorni">${o}</span>`;
+    }
     return `${n.id === 'impostazioni' ? '<div class="sep"></div>' : ''}<a class="nav ${route === n.id ? 'on' : ''}" href="#${n.id}" ${route === n.id ? 'aria-current="page"' : ''}>${ui.icon(n.icon)}<span class="lbl">${esc(n.name)}</span>${cnt}</a>`;
   }).join('');
 }
@@ -147,6 +162,7 @@ function navHtml() {
 function filtersHtml(n) {
   if (!n.filters && !n.area) return '';
   const period = n.filters ? `<select class="ctl" id="f-period" aria-label="Periodo" style="width:auto;min-width:140px">${calc.PERIODS.map((p) => `<option value="${p.id}" ${p.id === F_.period ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '';
+  if (n.noArea) return period;
   const area = `<select class="ctl" id="f-area" aria-label="Area" style="width:auto;min-width:130px"><option value="all">Tutte le aree</option>${AREA_IDS.map((a) => `<option value="${a}" ${a === F_.area ? 'selected' : ''}>${esc(AREAS[a].name)}</option>`).join('')}</select>`;
   return period + area;
 }
@@ -259,14 +275,20 @@ function openSearch() {
     const P = Object.values(c.st.projects).filter((p) => U.norm(`${p.name} ${p.client} ${p.place} ${p.desc} ${p.protocollo}`).includes(q)).slice(0, 8);
     const T = Object.values(c.st.tasks).filter((t) => U.norm(`${t.title} ${t.notes} ${t.fase}`).includes(q)).slice(0, 8);
     const M = c.ledger.filter((e) => !e.derived && U.norm(`${e.label} ${e.client} ${e.number}`).includes(q)).slice(0, 8);
+    const C = Object.values(c.st.contacts).filter((x) => U.norm(`${x.name} ${x.ref} ${x.email} ${x.geo}`).includes(q)).slice(0, 6);
+    const O = Object.values(c.st.opps).filter((x) => U.norm(`${x.name} ${x.ente} ${x.notes}`).includes(q)).slice(0, 6);
     const grp = (title, items, f) => (items.length ? `<div class="sg">${title}</div>${items.map(f).join('')}` : '');
     out.innerHTML =
       grp('Progetti', P, (p) => `<button class="nav" data-p="${p.id}"><i class="dot ${p.area}"></i><span>${esc(p.name)}</span><span class="cnt">${esc(p.client || '')}</span></button>`) +
+      grp('Contatti', C, (x) => `<button class="nav" data-c="${x.id}">${ui.icon('users')}<span>${esc(x.name)}</span><span class="cnt">${esc(U.statusName(U.CONTACT_TYPES, x.type))}</span></button>`) +
+      grp('Opportunità', O, (x) => `<button class="nav" data-o="${x.id}">${ui.icon('target')}<span>${esc(x.name)}</span><span class="cnt">${esc(U.OPP_STAGES.find((s) => s.id === x.stage)?.short || '')}</span></button>`) +
       grp('Attività', T, (t) => `<button class="nav" data-t="${t.id}">${ui.icon('check')}<span>${esc(t.title)}</span>${t.due ? `<span class="cnt">${esc(U.fmtDateShort(t.due))}</span>` : ''}</button>`) +
       grp('Movimenti', M, (e) => `<button class="nav" data-m="${esc(e.ref)}" data-src="${e.src}">${ui.icon('wallet')}<span>${esc(e.label || e.client)}</span><span class="cnt">${esc(U.fmtEur0(e.amount))}</span></button>`) ||
       '<p class="small faint" style="margin:10px">Nessun risultato.</p>';
     out.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => (close(), Prog.openProject(b.dataset.p, 'panoramica'))));
     out.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => (close(), F.openTask(b.dataset.t))));
+    out.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => (close(), Cli.openContact(b.dataset.c))));
+    out.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => (close(), Opp.openOpp(b.dataset.o))));
     out.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => (close(), b.dataset.src === 'netto' ? F.openNettoItem(b.dataset.m) : F.openMove(b.dataset.m.split(':')[0]))));
   };
   inp.addEventListener('input', U.debounce(run, 120));

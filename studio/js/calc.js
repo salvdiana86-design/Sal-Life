@@ -182,7 +182,7 @@ export function monthly(ledger, area, keys) {
 
 // ---------- Tempo ----------
 export function entryArea(st, e) {
-  return e.area || st.projects[e.project]?.area || st.projects[st.tasks[e.task]?.project]?.area || st.tasks[e.task]?.area || '';
+  return e.area || st.projects[e.project]?.area || st.projects[st.tasks[e.task]?.project]?.area || st.tasks[e.task]?.area || st.opps?.[e.opp]?.area || '';
 }
 export function timeStats(st, range, area) {
   const res = { min: 0, bill: 0, dev: 0, byArea: { domotek: 0, needle: 0, dianica: 0, '': 0 }, byDay: {}, entries: [] };
@@ -330,5 +330,203 @@ export function weekDays(ref = today()) {
     out.push(iso(d));
     d.setDate(d.getDate() + 1);
   }
+  return out;
+}
+
+// ---------- Fase 2: netto stimato, obiettivi, pipeline, CRM ----------
+import { norm, OPP_OPEN, AREA_IDS } from './util.js';
+
+// Stessa formula di Netto Pro per ogni incasso P.IVA (regime forfettario):
+// bollo 2 € (se a carico del cliente) sopra 77,47 € di compenso, contributo integrativo scorporato, reddito = onorario × coefficiente,
+// contributo soggettivo sul reddito, imposta sostitutiva su (reddito − soggettivo).
+export const NETTO_DEFAULTS = { coefficiente: 78, aliquota: 15, soggettivo: 14.5, integrativo: 4, bolloAlCliente: true };
+export function taxParams(st, netto) {
+  const t = st.settings.tax;
+  if (t && t.source === 'manuale') return { ...t, label: 'parametri inseriti da te' };
+  if ((t && t.source === 'netto') || (!t && netto?.items)) {
+    if (!netto?.items) return t?.last ? { ...t.last, label: 'ultimi parametri letti da Netto Pro' } : null;
+    return { ...NETTO_DEFAULTS, ...(netto.piva || {}), source: 'netto', label: netto.piva ? 'parametri di Netto Pro' : 'valori predefiniti di Netto Pro' };
+  }
+  return null;
+}
+export function breakdown(totale, p) {
+  const n = Math.max(0, round2(totale));
+  const bollo = p.bolloAlCliente && n > 79.47 ? 2 : 0;
+  const onorario = round2((n - bollo) / (1 + (Number(p.integrativo) || 0) / 100));
+  const integrativo = round2(n - bollo - onorario);
+  const reddito = (onorario * (Number(p.coefficiente) || 0)) / 100;
+  const soggettivo = round2((reddito * (Number(p.soggettivo) || 0)) / 100);
+  const imposta = round2((Math.max(0, reddito - soggettivo) * (Number(p.aliquota) || 0)) / 100);
+  const tasse = round2(imposta + soggettivo + integrativo + bollo);
+  return { totale: n, onorario, integrativo, bollo, soggettivo, imposta, tasse, netto: round2(n - tasse) };
+}
+// Quota di un incasso che resta dopo tasse e contributi (per calcolare gli incassi necessari)
+export const netShare = (p) => (p ? breakdown(1000, p).netto / 1000 : null);
+
+export function netIncome(ledger, range, area, p) {
+  if (!p) return null;
+  const r = { incassi: 0, tasse: 0, imposta: 0, soggettivo: 0, integrativo: 0, bollo: 0, spese: 0 };
+  let spAll = 0;
+  let incAll = 0;
+  let spNone = 0;
+  for (const e of ledger) {
+    if (!inRange(e.date, range)) continue;
+    if (e.kind === 'incasso') {
+      incAll += e.amount;
+      if (area && area !== 'all' && e.area !== area) continue;
+      const b = breakdown(e.amount, p);
+      r.incassi += b.totale;
+      for (const k of ['tasse', 'imposta', 'soggettivo', 'integrativo', 'bollo']) r[k] += b[k];
+    } else if (e.kind === 'spesa' && !e.future) {
+      spAll += e.amount;
+      if (!e.area) spNone += e.amount;
+      if (area && area !== 'all' && e.area === area) r.spese += e.amount;
+    }
+  }
+  // le spese generali (senza area) si dividono tra le aree in proporzione agli incassi
+  if (area && area !== 'all') r.spese += incAll ? (spNone * r.incassi) / incAll : 0;
+  else r.spese = spAll;
+  for (const k in r) r[k] = round2(r[k]);
+  r.netto = round2(r.incassi - r.tasse - r.spese);
+  return r;
+}
+export function monthsIn(range) {
+  return monthsBetween(range.from, range.to).length;
+}
+
+// ---------- Opportunità ----------
+export function oppStats(st, area, ref = today()) {
+  const ok = (o) => !area || area === 'all' || o.area === area;
+  const all = Object.values(st.opps).filter(ok);
+  const active = all.filter((o) => OPP_OPEN.includes(o.stage));
+  const yearFrom = ref.slice(0, 4) + '-01-01';
+  const won = all.filter((o) => o.stage === 'acquisita' && (o.closed || '') >= yearFrom);
+  const from12 = addMonths(ref, -12);
+  const closed12 = all.filter((o) => ['acquisita', 'persa'].includes(o.stage) && (o.closed || '') >= from12);
+  const won12 = closed12.filter((o) => o.stage === 'acquisita');
+  return {
+    active,
+    potenziale: round2(active.reduce((a, o) => a + (Number(o.amount) || 0), 0)),
+    ponderato: round2(active.reduce((a, o) => a + ((Number(o.amount) || 0) * (Number(o.prob) || 0)) / 100, 0)),
+    wonYear: won,
+    wonYearValue: round2(won.reduce((a, o) => a + (Number(o.amount) || 0), 0)),
+    winRate: closed12.length ? Math.round((won12.length / closed12.length) * 100) : null,
+    dueSoon: active.filter((o) => o.due && o.due >= ref && o.due <= addDays(ref, 30)).sort((a, b) => a.due.localeCompare(b.due)),
+    overdue: active.filter((o) => o.due && o.due < ref),
+    noAction: active.filter((o) => !o.nextAction),
+  };
+}
+// Previsione mese per mese: crediti, entrate previste e opportunità aperte pesate per la probabilità
+export function forecastAll(ledger, st, area, months = 6) {
+  const f = forecast(ledger, area, months);
+  const idx = new Map(f.rows.map((r, i) => [r.key, i]));
+  let undated = 0;
+  for (const r of f.rows) r.pipeline = 0;
+  for (const o of Object.values(st.opps)) {
+    if (!OPP_OPEN.includes(o.stage)) continue;
+    if (area && area !== 'all' && o.area !== area) continue;
+    const v = ((Number(o.amount) || 0) * (Number(o.prob) || 0)) / 100;
+    if (!v) continue;
+    const when = o.expected || '';
+    const k = when ? (when < today() ? f.rows[0].key : monthKey(when)) : '';
+    if (k && idx.has(k)) f.rows[idx.get(k)].pipeline += v;
+    else if (!k) undated += v;
+  }
+  for (const r of f.rows) {
+    r.pipeline = round2(r.pipeline);
+    r.all = round2(r.total + r.pipeline);
+  }
+  f.pipelineTotal = round2(f.rows.reduce((a, r) => a + r.pipeline, 0));
+  f.undated = round2(undated);
+  return f;
+}
+
+// ---------- Contatti ----------
+export function contactLinks(st, ledger, c) {
+  const n = norm(c.name);
+  const projects = Object.values(st.projects).filter((p) => p.contact === c.id || (n && norm(p.client) === n));
+  const pids = new Set(projects.map((p) => p.id));
+  const opps = Object.values(st.opps).filter((o) => o.contact === c.id || (n && norm(o.ente) === n));
+  let incassato = 0;
+  let fatturato = 0;
+  let crediti = 0;
+  for (const e of ledger) {
+    if (e.derived) continue;
+    const mine = pids.has(e.project) || (n && norm(e.client) === n);
+    if (!mine) continue;
+    if (e.kind === 'incasso') incassato += e.amount;
+    if (e.kind === 'fattura') {
+      fatturato += e.amount;
+      if (!e.paid) crediti += e.amount;
+    }
+  }
+  return { projects, opps, incassato: round2(incassato), fatturato: round2(fatturato), crediti: round2(crediti) };
+}
+
+// ---------- Obiettivi ----------
+export const GOAL_METRICS = [
+  { id: 'netto', name: 'Reddito netto stimato', unit: '€' },
+  { id: 'incassi', name: 'Incassi', unit: '€' },
+  { id: 'fatturato', name: 'Fatturato', unit: '€' },
+  { id: 'margine', name: 'Margine operativo', unit: '€' },
+  { id: 'ore', name: 'Ore lavorate', unit: 'h' },
+  { id: 'ore_fatt', name: 'Ore fatturabili', unit: 'h' },
+  { id: 'ore_dev', name: 'Ore per nuove opportunità', unit: 'h' },
+  { id: 'valore_acq', name: 'Valore incarichi acquisiti', unit: '€' },
+  { id: 'opp_acq', name: 'Opportunità acquisite', unit: 'n' },
+  { id: 'nuovi_progetti', name: 'Nuovi progetti avviati', unit: 'n' },
+  { id: 'manuale', name: 'Altro (valore inserito a mano)', unit: '' },
+];
+export const GOAL_PERIODS = [
+  { id: 'mese', name: 'Mensile' },
+  { id: 'trimestre', name: 'Trimestrale' },
+  { id: 'anno', name: 'Annuale' },
+];
+export function goalValue(g, st, ledger, range, p) {
+  const area = g.area || 'all';
+  switch (g.metric) {
+    case 'netto': {
+      const n = netIncome(ledger, range, area, p);
+      return n ? n.netto : null;
+    }
+    case 'incassi':
+      return totals(ledger, range, area).incassi;
+    case 'fatturato':
+      return totals(ledger, range, area).fatturato;
+    case 'margine':
+      return totals(ledger, range, area).margine;
+    case 'ore':
+      return round2(timeStats(st, range, area).min / 60);
+    case 'ore_fatt':
+      return round2(timeStats(st, range, area).bill / 60);
+    case 'ore_dev':
+      return round2(timeStats(st, range, area).dev / 60);
+    case 'valore_acq':
+    case 'opp_acq': {
+      const w = Object.values(st.opps).filter((o) => o.stage === 'acquisita' && inRange(o.closed, range) && (area === 'all' || o.area === area));
+      return g.metric === 'opp_acq' ? w.length : round2(w.reduce((a, o) => a + (Number(o.amount) || 0), 0));
+    }
+    case 'nuovi_progetti':
+      return Object.values(st.projects).filter((x) => inRange(x.start || iso(new Date(x.c || 0)), range) && (area === 'all' || x.area === area)).length;
+    default:
+      return Number(g.current) || 0;
+  }
+}
+// Andamento di un obiettivo: periodo in corso e i precedenti
+export function goalHistory(g, st, ledger, p, n = 6) {
+  const out = [];
+  let ref = today();
+  for (let i = 0; i < n; i++) {
+    const r = periodRange(g.period, ref);
+    out.unshift({ range: r, value: goalValue(g, st, ledger, r, p) });
+    ref = addDays(r.from, -1);
+  }
+  return out;
+}
+// Ore per area, per la distribuzione effettiva del tempo
+export function areaShares(values) {
+  const tot = AREA_IDS.reduce((a, k) => a + (values[k] || 0), 0);
+  const out = {};
+  for (const k of AREA_IDS) out[k] = tot ? ((values[k] || 0) / tot) * 100 : 0;
   return out;
 }

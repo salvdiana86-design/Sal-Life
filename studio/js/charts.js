@@ -57,7 +57,8 @@ function niceMax(v) {
   for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
   return 10 * p;
 }
-function drawColumns(el, { keys, series, stacked, line, height = 220, fmt = fmtEur0 }) {
+function drawColumns(el, { keys, labels, series, stacked, line, height = 220, fmt = fmtEur0 }) {
+  const lab = (i, long) => (labels ? labels[i] : monthLabel(keys[i], long));
   const W = Math.max(280, el.clientWidth);
   const H = height;
   const pad = { l: 46, r: 8, t: 10, b: 26 };
@@ -105,7 +106,7 @@ function drawColumns(el, { keys, series, stacked, line, height = 220, fmt = fmtE
         x0 += bw + 2;
       }
     });
-    if (i % every === 0) s += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(monthLabel(k))}</text>`;
+    if (i % every === 0) s += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(lab(i))}</text>`;
   });
   if (line) {
     const pts = lineVals.map((v, i) => `${pad.l + band * i + band / 2},${y(v)}`);
@@ -115,7 +116,7 @@ function drawColumns(el, { keys, series, stacked, line, height = 220, fmt = fmtE
   if (lo < 0) s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink3)" stroke-width="1"/>`;
   // aree di passaggio per il suggerimento
   keys.forEach((k, i) => {
-    const lines = [monthLabel(k, true), ...series.map((se) => `${se.name}: ${fmt(se.values[i] || 0)}`)];
+    const lines = [lab(i, true), ...series.map((se) => `${se.name}: ${fmt(se.values[i] || 0)}`)];
     if (line) lines.push(`${line.name}: ${fmt(lineVals[i] || 0)}`);
     s += `<rect x="${pad.l + band * i}" y="${pad.t}" width="${band}" height="${ih}" fill="transparent" data-tip="${esc(lines.join('\n'))}"/>`;
   });

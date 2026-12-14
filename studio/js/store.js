@@ -2,7 +2,7 @@
 // Ogni record ha id, c (creato) e u (ultima modifica, ms): servono alla sincronizzazione.
 import { uid, DEFAULT_CATS } from './util.js';
 
-export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links'];
+export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links', 'contacts', 'opps', 'goals'];
 const DB_NAME = 'studio-gestionale';
 const KEY = 'state';
 
@@ -14,6 +14,9 @@ export function emptyState() {
     moves: {},
     time: {},
     links: {}, // abbinamenti dei movimenti di Netto Pro: id Netto → { project, area, ignore }
+    contacts: {}, // CRM: clienti, enti, imprese, professionisti, partner
+    opps: {}, // opportunità, bandi e gare
+    goals: {}, // obiettivi mensili, trimestrali e annuali
     settings: {
       u: 0,
       weeklyHours: 40,
@@ -22,6 +25,8 @@ export function emptyState() {
       cats: DEFAULT_CATS.slice(),
       clientRules: {}, // cliente normalizzato → { area, project }
       timer: null,
+      tax: null, // parametri fiscali: null = non impostati (nessuna aliquota inventata)
+      strategy: 'Ridurre progressivamente il coinvolgimento operativo in DOMOTEK, restando consulente tecnico esterno, e far crescere NEEDLE e DIANICA (architettura).',
     },
     deleted: {},
   };

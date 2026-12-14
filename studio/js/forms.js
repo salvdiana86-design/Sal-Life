@@ -11,6 +11,7 @@ let ctxFn = () => ({});
 export function setContext(f) {
   ctxFn = f;
 }
+export const ctx = () => ctxFn();
 
 // ---------- Inserimento rapido attività: "Chiamare Iovino domani 15:30 !alta #battipaglia" ----------
 const WD = { dom: 0, domenica: 0, lun: 1, lunedi: 1, lunedì: 1, mar: 2, martedi: 2, martedì: 2, mer: 3, mercoledi: 3, mercoledì: 3, gio: 4, giovedi: 4, giovedì: 4, ven: 5, venerdi: 5, venerdì: 5, sab: 6, sabato: 6 };
@@ -214,7 +215,7 @@ export function openTime(id, defaults = {}) {
   const taskOpts = () => [['', 'Nessuna attività'], ...store.list('tasks').filter((t) => (!e.project || t.project === e.project) && (t.status !== 'fatto' || t.id === e.task)).map((t) => [t.id, t.title])];
   const body = `<div class="fgrid">${ui.fDate('date', 'Giorno', e.date, { req: true })}${ui.fDur('min', 'Durata', e.min, { req: true, af: !id })}
     ${ui.fProject('project', 'Progetto', e.project)}${ui.fSelect('task', 'Attività', e.task, taskOpts())}
-    ${ui.fArea('area', 'Area (se senza progetto)', e.area)}<div class="field"><span>Tipo di ore</span>${ui.fCheck('bill', 'Fatturabili', e.bill)}${ui.fCheck('dev', 'Sviluppo nuove opportunità', e.dev)}</div>
+    ${ui.fArea('area', 'Area (se senza progetto)', e.area)}${ui.fSelect('opp', 'Opportunità (sviluppo)', e.opp || '', [['', '—'], ...store.list('opps').filter((o) => U.OPP_OPEN.includes(o.stage) || o.id === e.opp).map((o) => [o.id, o.name])])}<div class="field"><span>Tipo di ore</span>${ui.fCheck('bill', 'Fatturabili', e.bill)}${ui.fCheck('dev', 'Sviluppo nuove opportunità', e.dev)}</div>
     ${ui.fText('note', 'Nota', e.note, { full: true })}</div>
     ${id ? `<div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="btn sm danger" data-act="del">${ui.icon('trash')}Elimina</button></div>` : ''}`;
   ui.modal({
@@ -223,6 +224,10 @@ export function openTime(id, defaults = {}) {
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.min) throw new Error('Inserisci la durata (es. 1:30)');
+      if (v.opp) {
+        v.dev = true;
+        if (!v.area) v.area = store.get('opps', v.opp)?.area || '';
+      }
       store.put('time', { ...e, ...v, id: e.id, src: e.src || 'manuale' });
       ui.toast('Ore registrate');
     },
@@ -249,7 +254,7 @@ export function startTimer(p = {}) {
   const cur = store.settings().timer;
   if (cur) stopTimer(true);
   const t = p.task ? store.get('tasks', p.task) : null;
-  store.setSettings({ timer: { start: Date.now(), project: p.project || t?.project || '', task: p.task || '', bill: p.bill ?? true, dev: !!p.dev, note: p.note || '' } });
+  store.setSettings({ timer: { start: Date.now(), project: p.project || t?.project || '', task: p.task || '', opp: p.opp || '', area: p.area || '', bill: p.bill ?? !p.opp, dev: !!p.dev || !!p.opp, note: p.note || '' } });
   ui.toast('Timer avviato');
 }
 export function stopTimer(silent) {
@@ -257,7 +262,7 @@ export function stopTimer(silent) {
   if (!tm) return;
   const min = Math.max(1, Math.round((Date.now() - tm.start) / 60000));
   const date = U.iso(new Date(tm.start));
-  store.put('time', { date, min, project: tm.project, task: tm.task, bill: tm.bill, dev: tm.dev, note: tm.note, src: 'timer' });
+  store.put('time', { date, min, project: tm.project, task: tm.task, opp: tm.opp || '', area: tm.area || '', bill: tm.bill, dev: tm.dev, note: tm.note, src: 'timer' });
   store.setSettings({ timer: null });
   if (!silent) ui.toast(`Registrate ${fmtMin(min)}`);
 }
@@ -347,6 +352,8 @@ export function newMenu(anchor, openProjectNew) {
   ui.popMenu(anchor, [
     { label: 'Attività', icon: 'check', kbd: 'A', onClick: () => openTask(null) },
     { label: 'Progetto', icon: 'folder', kbd: 'P', onClick: () => openProjectNew() },
+    { label: 'Contatto', icon: 'users', onClick: () => ctxFn().newContact() },
+    { label: 'Opportunità o bando', icon: 'target', onClick: () => ctxFn().newOpp() },
     { sep: true },
     { label: 'Fattura emessa', icon: 'file', onClick: () => openMove(null, 'fattura') },
     { label: 'Incasso', icon: 'wallet', onClick: () => openMove(null, 'incasso') },

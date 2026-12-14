@@ -136,7 +136,7 @@ function recent(st, area) {
   return `<div class="tbl-wrap" style="border:0"><table class="tbl"><tbody>${list
     .map((e) => {
       const p = st.projects[e.project] || st.projects[st.tasks[e.task]?.project];
-      return `<tr data-time="${e.id}" data-open-t style="cursor:pointer"><td style="width:70px">${U.fmtDateShort(e.date)}</td><td><div>${esc(st.tasks[e.task]?.title || e.note || (p ? p.name : 'Lavoro'))}</div><div class="t-sub">${p ? esc(p.name) + ' · ' : ''}${e.bill ? 'fatturabile' : 'non fatturabile'}${e.dev ? ' · sviluppo' : ''}</div></td><td class="n">${fmtMin(e.min)}</td></tr>`;
+      return `<tr data-time="${e.id}" data-open-t style="cursor:pointer"><td style="width:70px">${U.fmtDateShort(e.date)}</td><td><div>${esc(st.tasks[e.task]?.title || st.opps[e.opp]?.name || e.note || (p ? p.name : 'Lavoro'))}</div><div class="t-sub">${p ? esc(p.name) + ' · ' : ''}${e.bill ? 'fatturabile' : 'non fatturabile'}${e.dev ? ' · sviluppo' : ''}</div></td><td class="n">${fmtMin(e.min)}</td></tr>`;
     })
     .join('')}</tbody></table></div>`;
 }
