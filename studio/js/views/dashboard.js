@@ -26,14 +26,14 @@ export function attention(ctx) {
   const noNext = active.filter((p) => !openByP.has(p.id) && !p.nextAction);
   if (noNext.length) out.push({ lvl: 'warn', txt: `${noNext.length} progetti in corso senza prossima azione`, sub: noNext.map((p) => p.name).join(' · '), open: noNext[0].id, tab: 'attivita' });
   const sal = Object.values(st.projects).filter((p) => stats[p.id]?.salDaFatturare > 0 && p.status !== 'archiviato');
-  if (sal.length) out.push({ lvl: 'warn', txt: `Lavoro maturato da fatturare: ${fmtEur0(U.sum(sal, (p) => stats[p.id].salDaFatturare))}`, sub: sal.map((p) => `${p.name} ${fmtEur0(stats[p.id].salDaFatturare)}`).slice(0, 3).join(' · '), open: sal[0].id, tab: 'economia' });
+  if (sal.length) out.push({ lvl: 'warn', txt: `Lavoro maturato non ancora incassato: ${fmtEur0(U.sum(sal, (p) => stats[p.id].salDaFatturare))}`, sub: sal.map((p) => `${p.name} ${fmtEur0(stats[p.id].salDaFatturare)}`).slice(0, 3).join(' · '), open: sal[0].id, tab: 'economia' });
   const hrs = Object.values(st.projects).filter((p) => stats[p.id]?.hoursAlert && ['in_corso', 'in_attesa'].includes(p.status));
   if (hrs.length) out.push({ lvl: 'warn', txt: `${hrs.length} progetti consumano ore più dell'avanzamento`, sub: hrs.map((p) => `${p.name}: ore ${Math.round(stats[p.id].hoursUsedPct)}%, avanz. ${stats[p.id].progress}%`).join(' · '), open: hrs[0].id, tab: 'tempo' });
   const prevLate = ledger.filter((e) => e.kind === 'prevista' && e.date < t);
   if (prevLate.length) out.push({ lvl: 'warn', txt: `${prevLate.length} entrate previste già passate`, sub: 'Trasformale in fattura o sposta la data', go: '#economia' });
   if (netto?.items?.length) {
-    const un = ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && (e.kind === 'incasso' || e.kind === 'fattura' || e.kind === 'spesa'));
-    if (un.length) out.push({ lvl: 'info', txt: `${un.length} movimenti di Netto Pro da abbinare`, sub: 'Indica progetto o area: il gestionale impara dai clienti', go: '#economia/netto' });
+    const un = ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind === 'incasso');
+    if (un.length) out.push({ lvl: 'info', txt: `${un.length} incassi di Netto Pro da assegnare a una commessa`, sub: 'Il gestionale impara dai clienti ricorrenti', go: '#economia/netto' });
   }
   const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= t);
   if (fu.length) out.push({ lvl: 'warn', txt: `${fu.length} follow-up da fare`, sub: fu.slice(0, 3).map((c) => c.name).join(' · '), go: '#clienti' });
@@ -81,7 +81,6 @@ export function render(root, ctx) {
   const ty = calc.totals(ledger, yRange, area);
   const tp = calc.totals(ledger, range, area);
   const pf = calc.portfolio(st, stats, area);
-  const cr = calc.credits(ledger, area);
   const fc = calc.forecastAll(ledger, st, area, 6);
   const os = calc.oppStats(st, area);
   const goals = Object.values(st.goals);
@@ -98,13 +97,13 @@ export function render(root, ctx) {
 
   root.innerHTML = `<div class="dash">
   <div class="kpis">
-    <div class="kpi hero" data-go="#economia" data-tip="Margine operativo\nIncassi meno spese professionali, ${esc(pLabel)}.\nTasse e contributi esclusi."><span>Margine operativo · ${esc(pLabel)}</span><b>${fmtEur0(tp.margine)}</b><small>incassi ${fmtEur0(tp.incassi)} − spese ${fmtEur0(tp.spese)}</small></div>
-    <div class="kpi" data-go="#economia"><span>Fatturato del mese</span><b>${fmtEur0(tm.fatturato)}</b><small>${esc(U.monthLabel(t.slice(0, 7), true))}</small></div>
-    <div class="kpi" data-go="#economia"><span>Fatturato annuale</span><b>${fmtEur0(ty.fatturato)}</b><small>incassato ${fmtEur0(ty.incassi)}</small></div>
-    <div class="kpi" data-go="#economia" data-tip="Incassi effettivi\nSoldi arrivati, ${esc(pLabel)}"><span>Incassi effettivi</span><b>${fmtEur0(tp.incassi)}</b><small>${esc(pLabel)}</small></div>
-    <div class="kpi" data-go="#progetti" data-tip="Compensi ancora da incassare\nCompensi concordati sui progetti aperti meno quanto già incassato"><span>Da incassare</span><b>${fmtEur0(pf.total)}</b><small>${cr.total ? 'fatture aperte ' + fmtEur0(cr.total) : pf.n + ' progetti'}</small></div>
-    <div class="kpi" data-go="#economia/scadenzario" data-tip="Entrate previste\nCrediti alla scadenza + entrate previste, prossimi 6 mesi"><span>Entrate previste</span><b>${fmtEur0(fc.total)}</b><small>prossimi 6 mesi</small></div>
-    <div class="kpi" data-go="#economia"><span>Spese professionali</span><b>${fmtEur0(tp.spese)}</b><small>${esc(pLabel)}${tp.fiscale ? ' · tasse a parte ' + fmtEur0(tp.fiscale) : ''}</small></div>
+    <div class="kpi hero" data-go="#economia" data-tip="Margine operativo\nIncassi meno spese varie, ${esc(pLabel)}.\nTasse e Inarcassa (spese generali) a parte."><span>Margine operativo · ${esc(pLabel)}</span><b>${fmtEur0(tp.margine)}</b><small>incassi ${fmtEur0(tp.incassi)} − spese varie ${fmtEur0(tp.spese)} · netto di cassa ${fmtEur0(tp.nettoCassa)}</small></div>
+    <div class="kpi" data-go="#economia"><span>Incassi del mese</span><b>${fmtEur0(tm.incassi)}</b><small>${esc(U.monthLabel(t.slice(0, 7), true))}</small></div>
+    <div class="kpi" data-go="#economia"><span>Incassi dell'anno</span><b>${fmtEur0(ty.incassi)}</b><small>netto di cassa ${fmtEur0(ty.nettoCassa)}</small></div>
+    <div class="kpi" data-go="#economia" data-tip="Netto di cassa\nIncassi − spese varie − spese generali (tasse e Inarcassa), ${esc(pLabel)}"><span>Netto di cassa</span><b>${fmtEur0(tp.nettoCassa)}</b><small>${esc(pLabel)}</small></div>
+    <div class="kpi" data-go="#progetti" data-tip="Compensi ancora da incassare\nCompensi concordati sui progetti aperti meno quanto già incassato"><span>Da incassare</span><b>${fmtEur0(pf.total)}</b><small>${pf.n} progetti</small></div>
+    <div class="kpi" data-go="#economia/scadenzario" data-tip="Entrate previste\nEntrate previste con una data, prossimi 6 mesi"><span>Entrate previste</span><b>${fmtEur0(fc.total)}</b><small>prossimi 6 mesi</small></div>
+    <div class="kpi" data-go="#economia"><span>Spese varie</span><b>${fmtEur0(tp.spese)}</b><small>${esc(pLabel)} · spese generali ${fmtEur0(tp.fiscale)}</small></div>
     <div class="kpi" data-go="#opportunita" data-tip="Opportunità in corso\nValore ponderato = compenso possibile × probabilità"><span>Opportunità in corso</span><b>${os.active.length}</b><small>potenziale ${fmtEur0(os.potenziale)} · ponderato ${fmtEur0(os.ponderato)}</small></div>
     <div class="kpi" data-go="#progetti"><span>Progetti attivi</span><b>${activeP.length}</b><small>${Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area)).length} aperti in totale</small></div>
     <div class="kpi" data-go="#attivita"><span>Scadenze imminenti</span><b class="${b.overdue.length ? 'down' : ''}">${dueSoon}</b><small>${b.overdue.length ? b.overdue.length + ' scadute · ' : ''}prossimi 7 giorni</small></div>
@@ -125,17 +124,13 @@ export function render(root, ctx) {
       { name: 'Spese', color: Ch.C.s2 },
       { name: 'Margine (incassi − spese)', color: 'var(--ink3)', line: true },
     ])}</div>
-    <div class="card"><h3>Previsione entrate<span class="grow"></span><small>${fmtEur0(fc.total)} certe · ${fmtEur0(fc.pipelineTotal)} da opportunità</small></h3><div data-chart="forecast"></div>${Ch.legend([
-      { name: 'Fatture da incassare', color: Ch.C.s1 },
-      { name: 'Entrate previste', color: Ch.C.s2 },
-      { name: 'Opportunità × probabilità', color: '#E4DED3' },
-    ])}${pf.total > fc.total ? `<p class="small muted" style="margin:8px 0 0">Altri ${fmtEur0(pf.total - fc.total)} di compensi concordati non hanno ancora una data: aggiungi entrate previste ai progetti.</p>` : ''}</div>
+    <div class="card"><h3>Previsione entrate<span class="grow"></span><small>${fmtEur0(fc.total)} previste · ${fmtEur0(fc.pipelineTotal)} da opportunità</small></h3><div data-chart="forecast"></div>${Ch.legend([...(fc.rows.some((r) => r.crediti) ? [{ name: 'Fatture da incassare', color: Ch.C.s1 }] : []), { name: 'Entrate previste', color: Ch.C.s3 }, { name: 'Opportunità × probabilità', color: Ch.C.s2 }])}${pf.total > fc.total ? `<p class="small muted" style="margin:8px 0 0">Altri ${fmtEur0(pf.total - fc.total)} di compensi concordati non hanno ancora una data: aggiungi entrate previste ai progetti.</p>` : ''}</div>
   </div>
   <div class="card"><h3>Avanzamento degli obiettivi<span class="grow"></span><a href="#obiettivi" class="small muted">Obiettivi e strategia</a></h3>${
     goals.length ? goalsHtml(goals, st, ledger, tp_, true) : `<div class="empty small">Nessun obiettivo ancora. <a href="#obiettivi">Crea gli obiettivi dal tuo piano</a> (3.000 € netti al mese divisi per area).</div>`
   }</div>
   <div class="grid g3">
-    <div class="card"><h3>Fatturato per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(byArea(ledger, range, 'fattura'), fmtEur0, st.settings.split)}</div>
+    <div class="card"><h3>Incassi per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(byArea(ledger, range, 'incasso'), fmtEur0, st.settings.split)}</div>
     <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
     <div class="card"><h3>Redditività dei progetti<span class="grow"></span><small>€ per ora</small></h3>${profit(st, stats, area)}</div>
   </div></div>`;
@@ -154,9 +149,9 @@ export function render(root, ctx) {
     keys: fc.rows.map((r) => r.key),
     stacked: true,
     series: [
-      { name: 'Fatture da incassare', color: Ch.C.s1, values: fc.rows.map((r) => r.crediti) },
-      { name: 'Entrate previste', color: Ch.C.s2, values: fc.rows.map((r) => r.previste) },
-      { name: 'Opportunità ponderate', color: '#E4DED3', values: fc.rows.map((r) => r.pipeline) },
+      ...(fc.rows.some((r) => r.crediti) ? [{ name: 'Fatture da incassare', color: Ch.C.s1, values: fc.rows.map((r) => r.crediti) }] : []),
+      { name: 'Entrate previste', color: Ch.C.s3, values: fc.rows.map((r) => r.previste) },
+      { name: 'Opportunità ponderate', color: Ch.C.s2, values: fc.rows.map((r) => r.pipeline) },
     ],
   });
   root.querySelectorAll('[data-go]').forEach((el) => el.dataset.go && el.addEventListener('click', () => (location.hash = el.dataset.go)));

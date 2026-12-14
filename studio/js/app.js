@@ -18,7 +18,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -151,12 +151,12 @@ function navHtml() {
   const b = calc.taskBuckets(st);
   const late = b.overdue.length;
   const todayN = b.today.length;
-  const un = (S.getNetto()?.items || []).length ? ctx().ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind !== 'fiscale').length : 0;
+  const un = (S.getNetto()?.items || []).length ? ctx().ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind === 'incasso').length : 0;
   return NAV.map((n) => {
     if (n.phase) return `<div class="nav off" aria-disabled="true" title="Arriva con la Fase ${n.phase}">${ui.icon(n.icon)}<span class="lbl">${esc(n.name)}</span><span class="tag">Fase ${n.phase}</span></div>`;
     let cnt = '';
     if (n.id === 'attivita' && (late || todayN)) cnt = `<span class="cnt ${late ? 'alert' : ''}" title="${late} scadute, ${todayN} oggi">${late + todayN}</span>`;
-    if (n.id === 'economia' && un) cnt = `<span class="cnt" title="Movimenti Netto da abbinare">${un}</span>`;
+    if (n.id === 'economia' && un) cnt = `<span class="cnt" title="Incassi di Netto da assegnare a una commessa">${un}</span>`;
     if (n.id === 'clienti') {
       const f = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.today()).length;
       if (f) cnt = `<span class="cnt" title="Follow-up da fare">${f}</span>`;
@@ -359,6 +359,7 @@ function keys(e) {
   else if (k === 'a') F.openTask(null);
   else if (k === 'p') Prog.newProject();
   else if (k === 'o') F.openTime(null);
+  else if (k === 'i') F.openMove(null, 'incasso');
 }
 
 // ---------- Avvio ----------

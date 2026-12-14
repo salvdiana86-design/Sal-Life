@@ -334,21 +334,21 @@ function statsHtml(p, s) {
   const rate = (v) => (v === null || v === undefined ? '—' : fmtEur0(v) + '/h');
   return `<div class="mstats" data-stats>
     <div class="mstat"><span>Compenso concordato</span><b>${fmtEur0(s.fee)}</b><small>${p.budget ? 'budget progetto ' + fmtEur0(p.budget) : 'solo la tua parte'}</small></div>
-    <div class="mstat"><span>Incassato</span><b>${fmtEur0(s.incassato)}</b><small>fatturato ${fmtEur0(s.fatturato)}</small></div>
-    <div class="mstat"><span>Da incassare</span><b>${fmtEur0(s.daIncassare)}</b><small>${s.crediti ? 'di cui fatture aperte ' + fmtEur0(s.crediti) : 'nessuna fattura aperta'}</small></div>
+    <div class="mstat"><span>Incassato</span><b>${fmtEur0(s.incassato)}</b><small>${s.fee ? Math.round((s.incassato / s.fee) * 100) + '% del compenso' : ''}</small></div>
+    <div class="mstat"><span>Da incassare</span><b>${fmtEur0(s.daIncassare)}</b><small>${s.previste ? 'previsti ' + fmtEur0(s.previste) : 'nessuna entrata prevista'}</small></div>
     <div class="mstat"><span>Costi diretti</span><b>${fmtEur0(s.costi)}</b><small>${p.costPlan ? 'previsti ' + fmtEur0(p.costPlan) : 'nessuna previsione'}</small></div>
     <div class="mstat"><span>Margine</span><b>${fmtEur0(s.margine)}</b><small>${s.fee ? Math.round(s.marginePct) + '% del compenso' : '—'}</small></div>
     <div class="mstat"><span>Ore</span><b>${U.fmtNum(s.hours)} h</b><small>${s.hoursPlan ? 'previste ' + U.fmtNum(s.hoursPlan) + ' h' : 'nessuna previsione'}</small></div>
     <div class="mstat"><span>Compenso orario effettivo</span><b>${rate(s.rateEff)}</b><small>previsto ${rate(s.ratePlan)}</small></div>
     <div class="mstat"><span>€/h stimato a fine lavoro</span><b>${rate(s.rateProj)}</b><small>da ore e avanzamento</small></div>
-    <div class="mstat"><span>Maturato da fatturare</span><b>${fmtEur0(s.salDaFatturare)}</b><small>${s.progress}% di avanzamento</small></div>
+    <div class="mstat"><span>Maturato da incassare</span><b>${fmtEur0(s.salDaFatturare)}</b><small>${s.progress}% di avanzamento</small></div>
   </div>${alerts(p, s)}`;
 }
 function alerts(p, s) {
   const a = [];
   if (s.overdue) a.push(`Consegna superata (${fmtDate(p.due)})`);
   if (s.hoursAlert) a.push(`Ore al ${Math.round(s.hoursUsedPct)}% del previsto con avanzamento al ${s.progress}%`);
-  if (s.salDaFatturare > 0) a.push(`Lavoro maturato non ancora fatturato: ${fmtEur0(s.salDaFatturare)}`);
+  if (s.salDaFatturare > 0) a.push(`Lavoro maturato non ancora incassato: ${fmtEur0(s.salDaFatturare)}`);
   if (s.costDelta > 0) a.push(`Costi oltre il previsto di ${fmtEur0(s.costDelta)}`);
   return a.length ? `<div class="banner" role="note">${ui.icon('alert')}<div>${a.map(esc).join('<br>')}</div></div>` : '';
 }
@@ -461,11 +461,11 @@ export function bindTasks(root) {
 
 function economiaTab(tb, p, s, ctx) {
   const items = ctx.ledger.filter((e) => e.project === p.id && !e.derived).sort((a, b) => b.date.localeCompare(a.date));
-  const kindName = { fattura: 'Fattura', incasso: 'Incasso', spesa: 'Spesa', fiscale: 'Tasse', prevista: 'Prevista' };
+  const kindName = U.KIND_NAMES;
   tb.innerHTML = `<div class="mstats">
-      <div class="mstat"><span>Compenso</span><b>${fmtEur0(s.fee)}</b></div><div class="mstat"><span>Fatturato</span><b>${fmtEur0(s.fatturato)}</b><small>da fatturare ${fmtEur0(s.daFatturare)}</small></div><div class="mstat"><span>Incassato</span><b>${fmtEur0(s.incassato)}</b></div>
+      <div class="mstat"><span>Compenso</span><b>${fmtEur0(s.fee)}</b></div><div class="mstat"><span>Incassato</span><b>${fmtEur0(s.incassato)}</b></div><div class="mstat"><span>Da incassare</span><b>${fmtEur0(s.daIncassare)}</b></div>
       <div class="mstat"><span>Costi diretti</span><b>${fmtEur0(s.costi)}</b><small>${p.costPlan ? 'previsti ' + fmtEur0(p.costPlan) : ''}</small></div><div class="mstat"><span>Margine atteso</span><b>${fmtEur0(s.margine)}</b></div><div class="mstat"><span>Entrate previste</span><b>${fmtEur0(s.previste)}</b></div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${['fattura', 'incasso', 'spesa', 'prevista'].map((t) => `<button class="btn sm" data-newmove="${t}">${ui.icon('plus')}${U.MOVE_TYPES[t]}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${['incasso', 'prevista', 'spesa'].map((t) => `<button class="btn sm ${t === 'incasso' ? 'primary' : ''}" data-newmove="${t}">${ui.icon('plus')}${{ incasso: 'Incasso', prevista: 'Entrata prevista', spesa: 'Costo della commessa' }[t]}</button>`).join('')}</div>
     ${
       items.length
         ? `<div class="tbl-wrap"><table class="tbl"><tbody>${items

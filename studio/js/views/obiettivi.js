@@ -74,9 +74,8 @@ export function render(root, ctx) {
     <div class="card"><h3>Previsione<span class="grow"></span><small>prossimi 12 mesi</small></h3>
       <div class="mstats"><div class="mstat"><span>Prossimi 3 mesi</span><b>${fmtEur0(next3)}</b><small>incassi attesi</small></div><div class="mstat"><span>12 mesi</span><b>${fmtEur0(U.sum(fc.rows, (r) => r.all))}</b><small>di cui pipeline ${fmtEur0(fc.pipelineTotal)}</small></div><div class="mstat"><span>Necessari</span><b>${fmtEur0(needed)}</b><small>al mese</small></div></div>
       <div data-chart="fc"></div>${Ch.legend([
-        { name: 'Fatture da incassare', color: Ch.C.s1 },
-        { name: 'Entrate previste', color: Ch.C.s2 },
-        { name: 'Opportunità × probabilità', color: '#E4DED3' },
+        { name: 'Entrate previste', color: Ch.C.s3 },
+        { name: 'Opportunità × probabilità', color: Ch.C.s2 },
         { name: 'Incassi necessari', color: 'var(--ink3)', line: true },
       ])}${fc.undated ? `<p class="small muted" style="margin:8px 0 0">${fmtEur0(fc.undated)} di opportunità ponderate senza data di avvio: aggiungila per vederle nei mesi.</p>` : ''}</div>
   </div>
@@ -114,9 +113,8 @@ export function render(root, ctx) {
     keys: fc.rows.map((r) => r.key),
     stacked: true,
     series: [
-      { name: 'Fatture da incassare', color: Ch.C.s1, values: fc.rows.map((r) => r.crediti) },
-      { name: 'Entrate previste', color: Ch.C.s2, values: fc.rows.map((r) => r.previste) },
-      { name: 'Opportunità ponderate', color: '#E4DED3', values: fc.rows.map((r) => r.pipeline) },
+      { name: 'Entrate previste', color: Ch.C.s3, values: fc.rows.map((r) => r.previste + r.crediti) },
+      { name: 'Opportunità ponderate', color: Ch.C.s2, values: fc.rows.map((r) => r.pipeline) },
     ],
     line: { name: 'Incassi necessari', color: 'var(--ink3)', dash: '4 3', values: fc.rows.map(() => Math.round(needed)) },
   });

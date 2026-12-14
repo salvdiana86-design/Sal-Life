@@ -159,8 +159,11 @@ export function openMove(id, type, defaults = {}) {
   const m0 = id ? store.get('moves', id) : { type, date: today(), ...defaults };
   if (!m0) return;
   const tp = m0.type;
-  const cats = store.settings().cats;
-  const catOpts = [...cats, ...U.FISCAL_CATS].map((c) => [c, c]);
+  const catOpts = [
+    [U.SPESE_VARIE, 'Spese varie'],
+    [U.SPESE_GENERALI, 'Spese generali (tasse e Inarcassa)'],
+  ];
+  const curCat = U.FISCAL_CATS.includes(m0.cat) ? U.SPESE_GENERALI : U.SPESE_VARIE;
   const clients = [...new Set([...store.list('projects').map((p) => p.client), ...store.list('moves').map((m) => m.client)].filter(Boolean))];
   let fields = '';
   if (tp === 'fattura')
@@ -169,24 +172,29 @@ export function openMove(id, type, defaults = {}) {
       ${ui.fDate('due', 'Scadenza pagamento', m0.due)}${ui.fDate('paid', 'Incassata il', m0.paid, { hint: 'Lascia vuoto se non è ancora pagata' })}`;
   else if (tp === 'incasso')
     fields = `${ui.fDate('date', 'Data incasso', m0.date, { req: true })}${ui.fEur('amount', 'Importo', m0.amount, { req: true, af: !id })}
-      ${ui.fText('client', 'Da chi', m0.client, { list: 'cli-list' })}${ui.fText('label', 'Descrizione', m0.label, { ph: 'Es. acconto, saldo…' })}`;
+      ${ui.fProject('project', 'Commessa', m0.project, { none: 'Nessuna commessa' })}${ui.fText('client', 'Da chi', m0.client, { list: 'cli-list' })}${ui.fText('label', 'Descrizione', m0.label, { ph: 'Es. acconto, saldo…' })}`;
   else if (tp === 'prevista')
     fields = `${ui.fDate('date', 'Data prevista', m0.date, { req: true })}${ui.fEur('amount', 'Importo previsto', m0.amount, { req: true, af: !id })}
       ${ui.fText('client', 'Da chi', m0.client, { list: 'cli-list' })}${ui.fText('label', 'Descrizione', m0.label, { ph: 'Es. saldo a consegna' })}`;
   else
     fields = `${ui.fDate('date', 'Data', m0.date, { req: true })}${ui.fEur('amount', 'Importo', m0.amount, { req: true, af: !id })}
-      ${ui.fSelect('cat', 'Categoria', m0.cat || cats[0], catOpts)}${ui.fText('label', 'Fornitore o descrizione', m0.label)}
+      ${ui.fSelect('cat', 'Tipo di spesa', curCat, catOpts)}${ui.fText('label', 'Fornitore o descrizione', m0.label)}
       ${ui.fSelect('rec', 'Ricorrente', m0.rec || '', [['', 'No, una volta'], ['m', 'Ogni mese'], ['y', 'Ogni anno']])}${ui.fDate('until', 'Fino al (se ricorrente)', m0.until)}`;
-  const body = `<div class="fgrid">${fields}${ui.fProject('project', 'Progetto', m0.project)}${ui.fArea('area', 'Area (se senza progetto)', m0.area)}${ui.fTextarea('notes', 'Note', m0.notes, { rows: 2 })}</div>
+  const extra = tp === 'spesa' ? '' : `${tp === 'incasso' ? '' : ui.fProject('project', 'Commessa', m0.project)}${ui.fArea('area', 'Area (se senza commessa)', m0.area)}`;
+  const body = `<div class="fgrid">${fields}${extra}${ui.fTextarea('notes', 'Note', m0.notes, { rows: 2 })}</div>
     <datalist id="cli-list">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-    ${id ? `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${tp === 'prevista' ? `<button type="button" class="btn sm" data-act="conv">Trasforma in fattura</button>` : ''}<span style="flex:1"></span><button type="button" class="btn sm danger" data-act="del">${ui.icon('trash')}Elimina</button></div>` : ''}`;
+    ${id ? `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">${tp === 'prevista' ? `<button type="button" class="btn sm" data-act="conv">${ui.icon('ok')}Segna come incassata</button>` : ''}<span style="flex:1"></span><button type="button" class="btn sm danger" data-act="del">${ui.icon('trash')}Elimina</button></div>` : ''}`;
   ui.modal({
-    title: id ? U.MOVE_TYPES[tp] : { fattura: 'Nuova fattura emessa', incasso: 'Nuovo incasso', spesa: 'Nuova spesa', prevista: 'Nuova entrata prevista' }[tp],
+    title: id ? U.MOVE_TYPES[tp] : { fattura: 'Nuova fattura', incasso: 'Nuovo incasso', spesa: 'Nuova spesa', prevista: 'Nuova entrata prevista' }[tp],
     body,
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.amount) throw new Error("Inserisci l'importo");
       if (!v.date) throw new Error('Inserisci la data');
+      if (tp === 'spesa') {
+        v.area = '';
+        v.project = m0.project || '';
+      }
       store.put('moves', { ...m0, ...v, type: tp, id: m0.id });
       ui.toast('Salvato');
     },
@@ -201,7 +209,7 @@ export function openMove(id, type, defaults = {}) {
         close();
         const v = store.get('moves', id);
         store.remove('moves', id);
-        openMove(null, 'fattura', { amount: v.amount, client: v.client, project: v.project, area: v.area, date: today(), due: v.date });
+        openMove(null, 'incasso', { amount: v.amount, client: v.client, project: v.project, area: v.area, label: v.label, date: today() });
       });
     },
   });
@@ -284,15 +292,30 @@ export function openNettoItem(nid) {
   if (!it) return;
   const st = store.state();
   const a = assignment(it, st);
-  const kindName = { fattura: 'Fattura emessa', incasso: 'Incasso', spesa: 'Spesa', fiscale: 'Tasse e contributi' }[it.kind];
+  const kindName = U.KIND_NAMES[it.kind] || it.kind;
+  if (it.kind !== 'incasso') {
+    ui.modal({
+      title: 'Spesa da Netto Pro',
+      ok: 'Chiudi',
+      body: `<p class="note" style="margin-top:0">Le spese non vanno abbinate: ${it.kind === 'fiscale' ? 'tasse e Inarcassa finiscono da sole in <b>Spese generali</b>' : 'finiscono da sole in <b>Spese varie</b>'}.</p>
+        <div class="mstats"><div class="mstat"><span>${esc(kindName)}</span><b>${fmtEur(it.amount)}</b></div><div class="mstat"><span>Data</span><b>${fmtDate(it.date)}</b></div><div class="mstat"><span>Voce in Netto</span><b style="font-size:13px">${esc(it.sub || '—')}</b></div></div>
+        <p style="margin:0 0 12px"><b>${esc(it.label)}</b>${it.desc && it.desc !== it.label ? `<br><span class="muted small">${esc(it.desc)}</span>` : ''}</p>
+        <div class="fgrid">${ui.fCheck('ignore', 'Escludi dal gestionale (es. spesa personale finita sul conto P.IVA)', a.ignore, { full: true })}</div>`,
+      onOk: (f) => {
+        const v = ui.readForm(f);
+        if (v.ignore !== a.ignore) store.put('links', { id: nid, project: '', area: '', ignore: v.ignore });
+      },
+    });
+    return;
+  }
   const body = `<p class="note" style="margin-top:0">Letto da Netto Pro: per modificare importo o data usa Netto. Qui scegli solo a quale progetto e area appartiene.</p>
     <div class="mstats"><div class="mstat"><span>${esc(kindName)}</span><b>${fmtEur(it.amount)}</b></div><div class="mstat"><span>Data</span><b>${fmtDate(it.date)}</b></div><div class="mstat"><span>${it.kind === 'fattura' ? 'Stato' : 'Conto'}</span><b>${esc(it.kind === 'fattura' ? (it.paid ? 'Incassata' : 'Da incassare') : it.account || '—')}</b></div></div>
     <p style="margin:0 0 12px"><b>${esc(it.label)}</b>${it.desc && it.desc !== it.label ? `<br><span class="muted small">${esc(it.desc)}</span>` : ''}${it.cat ? `<br><span class="faint small">${esc(it.cat)}</span>` : ''}</p>
-    <div class="fgrid">${ui.fProject('project', 'Progetto', a.project)}${ui.fArea('area', 'Area', a.area)}
+    <div class="fgrid">${ui.fProject('project', 'Commessa', a.project, { none: 'Nessuna commessa' })}${ui.fArea('area', 'Area (se senza commessa)', a.area)}
     ${it.client ? ui.fCheck('rule', `Usa questa scelta per tutti i movimenti di “${it.client}”`, a.how === 'regola', { full: true }) : ''}
     ${ui.fCheck('ignore', 'Escludi dal gestionale (es. movimento personale finito sul conto P.IVA)', a.ignore, { full: true })}</div>`;
   ui.modal({
-    title: 'Movimento da Netto Pro',
+    title: 'Incasso da Netto Pro',
     body,
     onOk: (f) => {
       const v = ui.readForm(f);
@@ -355,8 +378,7 @@ export function newMenu(anchor, openProjectNew) {
     { label: 'Contatto', icon: 'users', onClick: () => ctxFn().newContact() },
     { label: 'Opportunità o bando', icon: 'target', onClick: () => ctxFn().newOpp() },
     { sep: true },
-    { label: 'Fattura emessa', icon: 'file', onClick: () => openMove(null, 'fattura') },
-    { label: 'Incasso', icon: 'wallet', onClick: () => openMove(null, 'incasso') },
+    { label: 'Incasso', icon: 'wallet', kbd: 'I', onClick: () => openMove(null, 'incasso') },
     { label: 'Spesa', icon: 'wallet', onClick: () => openMove(null, 'spesa') },
     { label: 'Entrata prevista', icon: 'calendar', onClick: () => openMove(null, 'prevista') },
     { sep: true },

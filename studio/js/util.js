@@ -37,26 +37,20 @@ export const RECURRENCE = [
   { id: 'm', name: 'Ogni mese' },
   { id: 'y', name: 'Ogni anno' },
 ];
+// Contabilità semplificata: entrate = incassi (assegnabili a una commessa);
+// uscite = Spese generali (tasse e Inarcassa) + Spese varie (tutto il resto, in automatico).
 export const MOVE_TYPES = {
-  fattura: 'Fattura emessa',
   incasso: 'Incasso',
   spesa: 'Spesa',
   prevista: 'Entrata prevista',
+  fattura: 'Fattura', // solo per compatibilità con dati vecchi
 };
-export const DEFAULT_CATS = [
-  'Collaboratori',
-  'Costi diretti di progetto',
-  'Software e abbonamenti',
-  'Attrezzatura',
-  'Spostamenti e trasferte',
-  'Formazione',
-  'Ordine e assicurazione',
-  'Commercialista',
-  'Ufficio e utenze',
-  'Altro',
-];
-// Categorie che non entrano nel margine operativo (servono al reddito netto, Fase 2)
-export const FISCAL_CATS = ['Tasse e imposte', 'Contributi Inarcassa'];
+export const SPESE_VARIE = 'Spese varie';
+export const SPESE_GENERALI = 'Spese generali';
+export const KIND_NAMES = { incasso: 'Incasso', spesa: 'Spese varie', fiscale: 'Spese generali', prevista: 'Entrata prevista', fattura: 'Fattura' };
+export const DEFAULT_CATS = ['Spese varie'];
+// Spese generali: tasse e Inarcassa (stanno fuori dal margine operativo, dentro il netto di cassa)
+export const FISCAL_CATS = ['Spese generali', 'Tasse e imposte', 'Contributi Inarcassa'];
 
 export const CONTACT_TYPES = [
   { id: 'privato', name: 'Cliente privato' },

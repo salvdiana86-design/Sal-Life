@@ -16,23 +16,7 @@ export function extract(payload) {
   const cats = new Map((d.categories || []).map((c) => [c.id, c.name || c.label || c.id]));
   const items = [];
 
-  for (const inv of d.invoices || []) {
-    if (inv.demo) continue;
-    const amount = round2(Math.abs(Number(inv.amount) || 0));
-    if (!amount) continue;
-    items.push({
-      nid: 'inv-' + inv.id,
-      kind: 'fattura',
-      date: (inv.issueDate || inv.dueDate || '').slice(0, 10),
-      amount,
-      client: inv.client || '',
-      number: inv.number || '',
-      due: (inv.dueDate || '').slice(0, 10),
-      paid: inv.status === 'incassata' ? (inv.paidDate || inv.dueDate || '').slice(0, 10) : '',
-      label: `Fattura ${inv.number || ''} ${inv.client || ''}`.replace(/\s+/g, ' ').trim(),
-    });
-  }
-
+  // Le fatture di Netto non entrano: le entrate sono solo gli incassi (scelta di Salvatore).
   for (const t of d.transactions || []) {
     if (t.demo) continue;
     const acc = accounts.get(t.accountId);
@@ -55,7 +39,8 @@ export function extract(payload) {
       client: t.merchant || '',
       label: (t.merchant || t.description || catName || 'Movimento').trim(),
       desc: t.description || '',
-      cat: kind === 'fiscale' ? (/inarcassa/i.test(text) ? 'Contributi Inarcassa' : 'Tasse e imposte') : catName,
+      cat: kind === 'fiscale' ? 'Spese generali' : 'Spese varie',
+      sub: kind === 'fiscale' ? (/inarcassa/i.test(text) ? 'Inarcassa' : 'Tasse') : catName,
       account: acc?.name || '',
     });
   }

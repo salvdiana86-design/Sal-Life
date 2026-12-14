@@ -1,5 +1,5 @@
 // Service worker: l'app funziona anche offline. Le chiamate a Netto/Supabase e Google non passano mai dalla cache.
-const VERSION = 'studio-1.2.2';
+const VERSION = 'studio-1.3.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/calc.js', 'js/netto.js', 'js/sync.js', 'js/ui.js', 'js/charts.js', 'js/forms.js', 'js/gcal.js', 'js/io.js', 'js/demo.js',

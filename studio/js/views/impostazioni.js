@@ -28,7 +28,7 @@ export function render(root, ctx) {
            <label class="check">${'<input type="checkbox" data-cloud ' + (S.cloudOn() ? 'checked' : '') + '>'}<span>Sincronizza i dati del gestionale tra i dispositivi</span></label>
            <span style="flex:1"></span><button class="btn ghost" data-act="logout">Esci</button></div>
            <p class="small faint" style="margin:10px 0 0">Progetti, attività e ore viaggiano cifrati in un record separato dello stesso server di Netto. Netto non lo legge e i suoi dati non vengono mai modificati.</p>`
-        : `<p class="muted" style="margin:0 0 12px">Entra con l'email e la password della <b>sincronizzazione di Netto</b>. Servono per due cose: leggere da Netto Pro entrate e uscite della P.IVA (solo lettura) e avere gli stessi dati su iPhone e PC. Senza accesso il gestionale funziona lo stesso, con i dati solo su questo dispositivo.</p>
+        : `<p class="muted" style="margin:0 0 12px">Entra con l'email e la password della <b>sincronizzazione di Netto</b>. Servono per due cose: leggere da Netto Pro incassi e spese della P.IVA (solo lettura) e avere gli stessi dati su iPhone e PC. Senza accesso il gestionale funziona lo stesso, con i dati solo su questo dispositivo.</p>
            <form class="fgrid" data-login>${
              codeStep
                ? ui.fText('code', 'Codice a due fattori (app di autenticazione)', '', { im: 'numeric', af: true, full: true })
@@ -88,9 +88,8 @@ export function render(root, ctx) {
     <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. Obiettivi, parametri fiscali e confronti sono in <a href="#obiettivi">Obiettivi e strategia</a>.</p>
   </section>
 
-  <section class="card"><h3>${ui.icon('settings')} Categorie di spesa</h3>
-    <form data-cats><textarea class="ctl" name="cats" rows="6">${esc(st.settings.cats.join('\n'))}</textarea></form>
-    <p class="small faint" style="margin:8px 0 0">Una per riga. “Tasse e imposte” e “Contributi Inarcassa” ci sono sempre e restano fuori dal margine operativo.</p>
+  <section class="card"><h3>${ui.icon('wallet')} Come sono organizzati incassi e spese</h3>
+    <ul class="small muted" style="margin:0;padding-left:18px;line-height:1.7"><li><b>Incassi</b>: le entrate, ognuna assegnabile a una commessa.</li><li><b>Spese generali</b>: tasse e Inarcassa, riconosciute in automatico.</li><li><b>Spese varie</b>: tutte le altre spese, raccolte in automatico senza doverle assegnare.</li></ul>
   </section>
 
   <section class="card"><h3>${ui.icon('download')} Dati</h3>
@@ -240,13 +239,6 @@ function bind(root, ctx) {
   act('np', () => IO.downloadText(IO.notionProjectsCSV(), `Progetti per Notion ${U.today()}.csv`));
   // Obiettivi
   act('targets', () => F.openTargets());
-  ui.autosave(root.querySelector('[data-cats]'), (v) => {
-    const cats = v.cats
-      .split('\n')
-      .map((x) => x.trim())
-      .filter((x) => x && !U.FISCAL_CATS.includes(x));
-    if (cats.length) store.setSettings({ cats });
-  });
   // Dati
   act('xlsx', () => IO.exportExcel().catch((e) => ui.toast(e.message)));
   root.querySelectorAll('[data-csvout]').forEach((b) => b.addEventListener('click', () => IO.downloadText(IO.tableCSV(b.dataset.csvout), `${IO.TABLES[b.dataset.csvout].name} ${U.today()}.csv`)));

@@ -36,11 +36,12 @@ export function loadDemo() {
     id[k] = store.put('projects', { ...rest, demo: true, log: [{ id: U.uid(), d: rest.start < t ? rest.start : t, k: 'note', t: 'Incarico confermato (dato di esempio)' }] }).id;
   }
   const mv = (o) => store.put('moves', { ...o, demo: true });
-  // fatture e incassi
+  // incassi (o entrate previste, se non ancora arrivati)
   const bill = (k, pct, issued, paidAfter, num) => {
     const p = P.find((x) => x.k === k);
     const amount = Math.round(p.fee * pct);
-    mv({ type: 'fattura', date: d(issued), number: `${num}/2026`, amount, client: p.client, project: id[k], due: d(issued + 30), paid: paidAfter === null ? '' : d(issued + paidAfter) });
+    if (paidAfter === null) mv({ type: 'prevista', date: d(issued + 30), amount, client: p.client, project: id[k], label: `SAL ${num}` });
+    else mv({ type: 'incasso', date: d(issued + paidAfter), amount, client: p.client, project: id[k], label: `Acconto ${num}` });
   };
   bill('fest', 0.3, -110, 25, 1);
   bill('fest', 0.2, -40, null, 7);
@@ -59,13 +60,14 @@ export function loadDemo() {
   mv({ type: 'prevista', date: d(80), amount: 4500, client: 'Associazione Quartieri Vivi', label: 'Saldo festival', project: id.fest });
   mv({ type: 'prevista', date: d(-6), amount: 900, client: 'Condominio Parco Verde', label: 'Compenso preventivi', project: id.cond });
   // spese
-  mv({ type: 'spesa', date: U.addMonths(U.startOfMonth(t), -11), amount: 49, cat: 'Software e abbonamenti', label: 'Licenza software CAD', rec: 'm' });
-  mv({ type: 'spesa', date: U.addMonths(U.startOfMonth(t), -10), amount: 320, cat: 'Ordine e assicurazione', label: 'Polizza RC professionale', rec: 'y' });
-  mv({ type: 'spesa', date: d(-70), amount: 900, cat: 'Collaboratori', label: 'Grafica identità festival', project: id.fest });
-  mv({ type: 'spesa', date: d(-35), amount: 640, cat: 'Costi diretti di progetto', label: 'Materiali workshop', project: id.work });
-  mv({ type: 'spesa', date: d(-28), amount: 180, cat: 'Spostamenti e trasferte', label: 'Treno Roma – sopralluogo', project: id.hotel });
-  mv({ type: 'spesa', date: d(-12), amount: 350, cat: 'Collaboratori', label: 'Rilievo laser scanner', project: id.vomero });
-  mv({ type: 'spesa', date: d(-50), amount: 1200, cat: 'Contributi Inarcassa', label: 'Acconto contributi' });
+  mv({ type: 'spesa', date: U.addMonths(U.startOfMonth(t), -11), amount: 49, cat: 'Spese varie', label: 'Licenza software CAD', rec: 'm' });
+  mv({ type: 'spesa', date: U.addMonths(U.startOfMonth(t), -10), amount: 320, cat: 'Spese varie', label: 'Polizza RC professionale', rec: 'y' });
+  mv({ type: 'spesa', date: d(-70), amount: 900, cat: 'Spese varie', label: 'Grafica identità festival', project: id.fest });
+  mv({ type: 'spesa', date: d(-35), amount: 640, cat: 'Spese varie', label: 'Materiali workshop', project: id.work });
+  mv({ type: 'spesa', date: d(-28), amount: 180, cat: 'Spese varie', label: 'Treno Roma – sopralluogo', project: id.hotel });
+  mv({ type: 'spesa', date: d(-12), amount: 350, cat: 'Spese varie', label: 'Rilievo laser scanner', project: id.vomero });
+  mv({ type: 'spesa', date: d(-50), amount: 1200, cat: 'Spese generali', label: 'Acconto contributi Inarcassa' });
+  mv({ type: 'spesa', date: d(-25), amount: 950, cat: 'Spese generali', label: 'F24 imposta sostitutiva' });
   // ore: ultime 8 settimane
   const weights = [['fest', 3], ['work', 2], ['hotel', 2], ['cond', 1], ['vomero', 3], ['chiosco', 1], ['villa', 2], ['scuola', 1]];
   const totW = weights.reduce((a, [, w]) => a + w, 0);

@@ -60,7 +60,7 @@ export const TABLES = {
     coll: 'moves',
     cols: [
       ['ID', 'id'],
-      ['Tipo', (m) => U.MOVE_TYPES[m.type]],
+      ['Tipo', (m) => (m.type === 'spesa' ? (U.FISCAL_CATS.includes(m.cat) ? 'Spese generali' : 'Spese varie') : U.MOVE_TYPES[m.type])],
       ['Data', 'date'],
       ['Importo', 'amount'],
       ['Cliente', 'client'],
@@ -70,7 +70,6 @@ export const TABLES = {
       ['Area', (m) => A2N[m.area || store.get('projects', m.project)?.area] || ''],
       ['Scadenza pagamento', 'due'],
       ['Incassata il', 'paid'],
-      ['Categoria', 'cat'],
       ['Ricorrente', (m) => ({ m: 'mensile', y: 'annuale' }[m.rec] || '')],
       ['Fino al', 'until'],
       ['Note', 'notes'],
@@ -144,7 +143,7 @@ function nettoRows() {
   const st = store.state();
   return n.items.map((it) => {
     const a = assignment(it, st);
-    return [it.date, { fattura: 'Fattura', incasso: 'Incasso', spesa: 'Spesa', fiscale: 'Tasse e contributi' }[it.kind], it.amount, it.client, it.label, pname(a.project), A2N[a.area || store.get('projects', a.project)?.area] || '', a.ignore ? 'escluso' : ''];
+    return [it.date, U.KIND_NAMES[it.kind] || it.kind, it.amount, it.client, it.label, pname(a.project), A2N[a.area || store.get('projects', a.project)?.area] || '', [it.sub, a.ignore ? 'escluso' : ''].filter(Boolean).join(' · ')];
   });
 }
 const NETTO_H = ['Data', 'Tipo', 'Importo', 'Cliente', 'Descrizione', 'Progetto', 'Area', 'Note'];

@@ -2,12 +2,11 @@
 //
 // Definizioni (le stesse mostrate nell'app):
 //  - Compenso concordato: quanto spetta a te per un progetto (non il budget complessivo).
-//  - Fatturato: fatture emesse, alla data di emissione.
-//  - Incassi: soldi arrivati, alla data dell'incasso.
-//  - Crediti: fatture emesse non ancora incassate.
-//  - Entrate previste: entrate attese con una data (crediti alla scadenza + entrate previste inserite).
-//  - Spese: costi professionali e di progetto. Tasse e contributi stanno a parte (reddito netto, Fase 2).
-//  - Margine operativo: incassi − spese nel periodo.
+//  - Incassi: le entrate, alla data dell'incasso, assegnabili a una commessa.
+//  - Entrate previste: entrate attese con una data.
+//  - Spese varie: tutte le spese tranne tasse e Inarcassa (in automatico).
+//  - Spese generali: tasse e Inarcassa.
+//  - Margine operativo: incassi − spese varie. Netto di cassa: margine − spese generali.
 //  - Compenso orario effettivo: margine ÷ ore registrate.
 import { addDays, addMonths, startOfMonth, endOfMonth, today, monthKey, round2, FISCAL_CATS, parse, iso } from './util.js';
 import { assignment } from './netto.js';
@@ -122,6 +121,7 @@ export function totals(ledger, range, area) {
   }
   for (const k in t) t[k] = round2(t[k]);
   t.margine = round2(t.incassi - t.spese);
+  t.nettoCassa = round2(t.margine - t.fiscale);
   return t;
 }
 
@@ -272,7 +272,8 @@ export function projectStats(st, ledger) {
     // SAL: lavoro maturato in base all'avanzamento, confrontato con fatture e ore consumate
     s.progress = prog;
     s.maturato = round2((fee * prog) / 100);
-    s.salDaFatturare = round2(Math.max(0, s.maturato - s.fatturato));
+    // lavoro maturato (compenso × avanzamento) non ancora incassato
+    s.salDaFatturare = round2(Math.max(0, s.maturato - Math.max(s.fatturato, s.incassato)));
     s.hoursUsedPct = hoursPlan ? (s.hours / hoursPlan) * 100 : null;
     s.hoursAlert = hoursPlan > 0 && prog < 100 && s.hoursUsedPct > prog + 15; // ore che corrono più dell'avanzamento
     s.hoursDelta = hoursPlan ? s.hours - hoursPlan : null;
@@ -467,8 +468,8 @@ export function contactLinks(st, ledger, c) {
 export const GOAL_METRICS = [
   { id: 'netto', name: 'Reddito netto stimato', unit: '€' },
   { id: 'incassi', name: 'Incassi', unit: '€' },
-  { id: 'fatturato', name: 'Fatturato', unit: '€' },
   { id: 'margine', name: 'Margine operativo', unit: '€' },
+  { id: 'netto_cassa', name: 'Netto di cassa (dopo spese generali)', unit: '€' },
   { id: 'ore', name: 'Ore lavorate', unit: 'h' },
   { id: 'ore_fatt', name: 'Ore fatturabili', unit: 'h' },
   { id: 'ore_dev', name: 'Ore per nuove opportunità', unit: 'h' },
@@ -495,6 +496,8 @@ export function goalValue(g, st, ledger, range, p) {
       return totals(ledger, range, area).fatturato;
     case 'margine':
       return totals(ledger, range, area).margine;
+    case 'netto_cassa':
+      return totals(ledger, range, area).nettoCassa;
     case 'ore':
       return round2(timeStats(st, range, area).min / 60);
     case 'ore_fatt':

@@ -5,6 +5,8 @@ Si installa su iPhone e PC come app e funziona anche offline.
 
 **Fase 1:** dashboard, progetti e commesse, attività e scadenze, controllo economico, gestione del tempo e impostazioni.
 
+**Contabilità semplificata (1.3):** entrate = incassi assegnabili a una commessa; tasse e Inarcassa = spese generali; tutte le altre uscite = spese varie, in automatico. Le fatture di Netto Pro non vengono importate.
+
 **Fase 2:** clienti e collaboratori (CRM con follow-up), opportunità e bandi con la pipeline commerciale e la trasformazione in progetto, obiettivi e strategia, previsioni economiche con la pipeline ponderata. Il netto stimato usa la stessa formula di Netto Pro per il regime forfettario.
 
 ## Rapporto con Netto
