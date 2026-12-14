@@ -1,0 +1,327 @@
+// Avvio dell'app: struttura, navigazione, filtri globali, ricerca, timer e stato di sincronizzazione.
+import * as store from './store.js';
+import * as U from './util.js';
+import * as ui from './ui.js';
+import * as calc from './calc.js';
+import * as S from './sync.js';
+import * as G from './gcal.js';
+import * as F from './forms.js';
+import * as D from './demo.js';
+import * as Ch from './charts.js';
+import * as Dash from './views/dashboard.js';
+import * as Prog from './views/progetti.js';
+import * as Att from './views/attivita.js';
+import * as Eco from './views/economia.js';
+import * as Tem from './views/tempo.js';
+import * as Imp from './views/impostazioni.js';
+
+const VERSION = '1.0.0';
+const { esc, AREAS, AREA_IDS } = U;
+
+const NAV = [
+  { id: 'dashboard', name: 'Dashboard', icon: 'dashboard', view: Dash, filters: true },
+  { id: 'progetti', name: 'Progetti e commesse', icon: 'folder', view: Prog, area: true },
+  { id: 'attivita', name: 'Attività e scadenze', icon: 'check', view: Att, area: true },
+  { id: 'clienti', name: 'Clienti e collaboratori', icon: 'users', phase: 2 },
+  { id: 'opportunita', name: 'Opportunità e bandi', icon: 'target', phase: 2 },
+  { id: 'economia', name: 'Controllo economico', icon: 'wallet', view: Eco, filters: true },
+  { id: 'tempo', name: 'Gestione del tempo', icon: 'clock', view: Tem, filters: true },
+  { id: 'obiettivi', name: 'Obiettivi e strategia', icon: 'flag', phase: 2 },
+  { id: 'documenti', name: 'Documenti', icon: 'file', phase: 3 },
+  { id: 'impostazioni', name: 'Impostazioni', icon: 'settings', view: Imp },
+];
+const TABS = ['dashboard', 'progetti', 'attivita', 'economia'];
+
+const pref = (k, d) => {
+  try {
+    return localStorage.getItem('studio-' + k) ?? d;
+  } catch {
+    return d;
+  }
+};
+const setPref = (k, v) => {
+  try {
+    localStorage.setItem('studio-' + k, v);
+  } catch {}
+};
+const F_ = { period: pref('period', 'mese'), area: pref('area', 'all') };
+
+let route = 'dashboard';
+let sub = '';
+let ctxCache = null;
+
+function buildCtx() {
+  const st = store.state();
+  const netto = S.getNetto();
+  const ledger = calc.buildLedger(st, netto);
+  const stats = calc.projectStats(st, ledger);
+  return {
+    st,
+    netto,
+    ledger,
+    stats,
+    range: calc.periodRange(F_.period),
+    periodId: F_.period,
+    periodName: calc.PERIODS.find((p) => p.id === F_.period)?.name || '',
+    area: F_.area,
+    version: VERSION,
+    rerender: () => render(),
+    openProject: (id, tab) => Prog.openProject(id, tab),
+    newProject: () => Prog.newProject(),
+    loadDemo: () => {
+      D.loadDemo();
+      ui.toast('Dati di esempio caricati: li togli da Impostazioni → Dati');
+      location.hash = '#dashboard';
+    },
+  };
+}
+const ctx = () => (ctxCache = ctxCache || buildCtx());
+
+// ---------- Struttura ----------
+function shell() {
+  document.body.innerHTML = `
+  <div class="app ${pref('collapsed', '') === '1' ? 'collapsed' : ''}" id="app">
+    <nav class="side" aria-label="Sezioni">
+      <div class="brand"><span class="logo">${logo()}</span><div><b>Studio</b><small>Salvatore Diana</small></div></div>
+      <div id="nav"></div>
+      <div class="foot">
+        <button class="sync" id="sync" aria-label="Stato della sincronizzazione"></button>
+        <button class="nav desk-only" id="collapse" aria-label="Comprimi il menu">${ui.icon('collapse')}<span class="lbl">Comprimi</span></button>
+      </div>
+    </nav>
+    <div class="main">
+      <header class="top" id="top">
+        <button class="btn icon ghost mtop" id="menu" aria-label="Apri il menu">${ui.icon('menu')}</button>
+        <h1 id="title"></h1>
+        <span class="grow"></span>
+        <div id="filters" style="display:flex;gap:8px;align-items:center"></div>
+        <span id="timer"></span>
+        <button class="btn icon ghost" id="search" aria-label="Cerca (Ctrl K)" data-tip="Cerca ovunque\nCtrl K">${ui.icon('search')}</button>
+        <button class="btn primary desk" id="new">${ui.icon('plus')}Nuovo</button>
+      </header>
+      <div id="demo-banner"></div>
+      <main class="content" id="content" tabindex="-1"></main>
+    </div>
+    <nav class="tabbar" aria-label="Sezioni principali">
+      ${TABS.slice(0, 2).map(tabLink).join('')}
+      <button class="plus" id="mnew" aria-label="Nuovo"><span>${ui.icon('plus')}</span></button>
+      ${TABS.slice(2).map(tabLink).join('')}
+    </nav>
+  </div>`;
+  document.getElementById('collapse').onclick = () => {
+    const a = document.getElementById('app');
+    a.classList.toggle('collapsed');
+    setPref('collapsed', a.classList.contains('collapsed') ? '1' : '');
+  };
+  document.getElementById('menu').onclick = () => document.getElementById('app').classList.toggle('menu-open');
+  document.getElementById('new').onclick = (e) => F.newMenu(e.currentTarget, () => Prog.newProject());
+  document.getElementById('mnew').onclick = (e) => F.newMenu(e.currentTarget, () => Prog.newProject());
+  document.getElementById('search').onclick = openSearch;
+  document.getElementById('sync').onclick = () => (location.hash = '#impostazioni');
+  addEventListener('scroll', () => document.getElementById('top').classList.toggle('scrolled', scrollY > 4), { passive: true });
+}
+function tabLink(id) {
+  const n = NAV.find((x) => x.id === id);
+  const short = { dashboard: 'Home', progetti: 'Progetti', attivita: 'Attività', economia: 'Economia' }[id];
+  return `<a href="#${id}" data-tab="${id}">${ui.icon(n.icon)}<span>${short}</span></a>`;
+}
+function logo() {
+  return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="4" width="3.4" height="10" rx="1.2" fill="var(--needle)"/><rect x="7.3" y="2" width="3.4" height="14" rx="1.2" fill="var(--domotek)"/><rect x="12.6" y="6" width="3.4" height="8" rx="1.2" fill="var(--dianica)"/></svg>`;
+}
+
+function navHtml() {
+  const st = store.state();
+  const b = calc.taskBuckets(st);
+  const late = b.overdue.length;
+  const todayN = b.today.length;
+  const un = (S.getNetto()?.items || []).length ? ctx().ledger.filter((e) => e.src === 'netto' && !e.area && !e.project && e.kind !== 'fiscale').length : 0;
+  return NAV.map((n) => {
+    if (n.phase) return `<div class="nav off" aria-disabled="true" title="Arriva con la Fase ${n.phase}">${ui.icon(n.icon)}<span class="lbl">${esc(n.name)}</span><span class="tag">Fase ${n.phase}</span></div>`;
+    let cnt = '';
+    if (n.id === 'attivita' && (late || todayN)) cnt = `<span class="cnt ${late ? 'alert' : ''}" title="${late} scadute, ${todayN} oggi">${late + todayN}</span>`;
+    if (n.id === 'economia' && un) cnt = `<span class="cnt" title="Movimenti Netto da abbinare">${un}</span>`;
+    return `${n.id === 'impostazioni' ? '<div class="sep"></div>' : ''}<a class="nav ${route === n.id ? 'on' : ''}" href="#${n.id}" ${route === n.id ? 'aria-current="page"' : ''}>${ui.icon(n.icon)}<span class="lbl">${esc(n.name)}</span>${cnt}</a>`;
+  }).join('');
+}
+
+function filtersHtml(n) {
+  if (!n.filters && !n.area) return '';
+  const period = n.filters ? `<select class="ctl" id="f-period" aria-label="Periodo" style="width:auto;min-width:140px">${calc.PERIODS.map((p) => `<option value="${p.id}" ${p.id === F_.period ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : '';
+  const area = `<select class="ctl" id="f-area" aria-label="Area" style="width:auto;min-width:130px"><option value="all">Tutte le aree</option>${AREA_IDS.map((a) => `<option value="${a}" ${a === F_.area ? 'selected' : ''}>${esc(AREAS[a].name)}</option>`).join('')}</select>`;
+  return period + area;
+}
+
+function syncHtml() {
+  const s = S.getStatus();
+  const label =
+    s.phase === 'off' ? 'Solo su questo dispositivo' : s.phase === 'syncing' ? 'Sincronizzazione…' : s.phase === 'error' ? 'Non sincronizzato' : s.phase === 'local' ? 'Sincronizzazione spenta' : 'Sincronizzato';
+  return `<span class="sd ${s.phase}"></span><span class="sync-lbl">${esc(label)}${S.getNetto()?.items ? ' · Netto ✓' : ''}</span>`;
+}
+
+let timerIv = null;
+function timerHtml() {
+  const tm = store.settings().timer;
+  clearInterval(timerIv);
+  const el = document.getElementById('timer');
+  if (!tm) return (el.innerHTML = '');
+  const p = store.get('projects', tm.project);
+  el.innerHTML = `<button class="timer-pill" id="tpill" aria-label="Timer in corso: tocca per fermare" data-tip="${esc((p?.name || 'Timer in corso') + '\nTocca per fermare e salvare')}"><span class="rec"></span><span id="tlabel">${F.timerLabel(tm)}</span><span class="stop">${ui.icon('stop')}</span></button>`;
+  document.getElementById('tpill').onclick = (e) =>
+    ui.popMenu(e.currentTarget, [
+      { label: 'Ferma e salva', icon: 'stop', onClick: () => F.stopTimer() },
+      { label: 'Vai alla gestione del tempo', icon: 'clock', onClick: () => (location.hash = '#tempo') },
+      { label: 'Annulla senza salvare', icon: 'x', danger: true, onClick: () => F.cancelTimer() },
+    ]);
+  timerIv = setInterval(() => {
+    const l = document.getElementById('tlabel');
+    if (l) l.textContent = F.timerLabel(tm);
+  }, 1000);
+}
+
+// ---------- Disegno ----------
+let raf = null;
+function render() {
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(draw);
+}
+function draw() {
+  // mentre scrivi in un campo a salvataggio automatico non ridisegno: aspetto che tu esca dal campo
+  const ae = document.activeElement;
+  const content = document.getElementById('content');
+  if (ae && content.contains(ae) && ae.closest('[data-autosave]') && /INPUT|TEXTAREA/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'range') {
+    if (!ae._waitBlur) {
+      ae._waitBlur = true;
+      ae.addEventListener('blur', () => ((ae._waitBlur = false), render()), { once: true });
+    }
+    return;
+  }
+  ctxCache = null;
+  const n = NAV.find((x) => x.id === route) || NAV[0];
+  document.getElementById('nav').innerHTML = navHtml();
+  document.getElementById('title').textContent = n.name;
+  document.title = `${n.name} · Studio`;
+  document.getElementById('filters').innerHTML = filtersHtml(n);
+  document.getElementById('sync').innerHTML = syncHtml();
+  document.querySelectorAll('.tabbar [data-tab]').forEach((a) => a.classList.toggle('on', a.dataset.tab === route));
+  document.getElementById('demo-banner').innerHTML = D.hasDemo() ? `<div class="content" style="padding-bottom:0"><div class="banner info" style="margin:6px 0 0">${ui.icon('alert')}<span>Stai guardando anche <b>dati di esempio</b> (nomi e importi inventati).</span><span style="flex:1"></span><button class="btn sm" id="nodemo">Rimuovili</button></div></div>` : '';
+  document.getElementById('nodemo')?.addEventListener('click', () => {
+    D.removeDemo();
+    ui.toast('Dati di esempio rimossi');
+  });
+  timerHtml();
+  const fp = document.getElementById('f-period');
+  const fa = document.getElementById('f-area');
+  fp?.addEventListener('change', () => {
+    F_.period = fp.value;
+    setPref('period', fp.value);
+    render();
+  });
+  fa?.addEventListener('change', () => {
+    F_.area = fa.value;
+    setPref('area', fa.value);
+    render();
+  });
+  const root = document.getElementById('content');
+  Ch.resetCharts();
+  // conserva lo scorrimento quando si ridisegna la stessa vista
+  const y = scrollY;
+  try {
+    n.view.render(root, ctx(), sub);
+  } catch (e) {
+    console.error(e);
+    root.innerHTML = `<div class="card"><b>Si è verificato un errore in questa sezione.</b><p class="muted small">${esc(e.message)}</p></div>`;
+  }
+  if (lastRoute === route) scrollTo(0, y);
+  lastRoute = route;
+}
+let lastRoute = null;
+
+function onHash() {
+  const [r, s] = (location.hash.slice(1) || 'dashboard').split('/');
+  const n = NAV.find((x) => x.id === r && x.view);
+  route = n ? r : 'dashboard';
+  sub = s || '';
+  document.getElementById('app')?.classList.remove('menu-open');
+  ui.closeDrawer();
+  render();
+  if (lastRoute !== route) scrollTo(0, 0);
+}
+
+// ---------- Ricerca globale ----------
+function openSearch() {
+  const { el, close } = ui.modal({ title: 'Cerca', body: `<div class="search">${ui.icon('search')}<input class="ctl" data-s placeholder="Progetti, attività, clienti, fatture…" autocomplete="off"></div><div class="sres" data-r></div>`, noFooter: true });
+  const inp = el.querySelector('[data-s]');
+  const out = el.querySelector('[data-r]');
+  const run = () => {
+    const q = U.norm(inp.value);
+    if (q.length < 2) return (out.innerHTML = '<p class="small faint" style="margin:10px">Scrivi almeno due lettere.</p>');
+    const c = ctx();
+    const P = Object.values(c.st.projects).filter((p) => U.norm(`${p.name} ${p.client} ${p.place} ${p.desc} ${p.protocollo}`).includes(q)).slice(0, 8);
+    const T = Object.values(c.st.tasks).filter((t) => U.norm(`${t.title} ${t.notes} ${t.fase}`).includes(q)).slice(0, 8);
+    const M = c.ledger.filter((e) => !e.derived && U.norm(`${e.label} ${e.client} ${e.number}`).includes(q)).slice(0, 8);
+    const grp = (title, items, f) => (items.length ? `<div class="sg">${title}</div>${items.map(f).join('')}` : '');
+    out.innerHTML =
+      grp('Progetti', P, (p) => `<button class="nav" data-p="${p.id}"><i class="dot ${p.area}"></i><span>${esc(p.name)}</span><span class="cnt">${esc(p.client || '')}</span></button>`) +
+      grp('Attività', T, (t) => `<button class="nav" data-t="${t.id}">${ui.icon('check')}<span>${esc(t.title)}</span>${t.due ? `<span class="cnt">${esc(U.fmtDateShort(t.due))}</span>` : ''}</button>`) +
+      grp('Movimenti', M, (e) => `<button class="nav" data-m="${esc(e.ref)}" data-src="${e.src}">${ui.icon('wallet')}<span>${esc(e.label || e.client)}</span><span class="cnt">${esc(U.fmtEur0(e.amount))}</span></button>`) ||
+      '<p class="small faint" style="margin:10px">Nessun risultato.</p>';
+    out.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => (close(), Prog.openProject(b.dataset.p, 'panoramica'))));
+    out.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => (close(), F.openTask(b.dataset.t))));
+    out.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => (close(), b.dataset.src === 'netto' ? F.openNettoItem(b.dataset.m) : F.openMove(b.dataset.m.split(':')[0]))));
+  };
+  inp.addEventListener('input', U.debounce(run, 120));
+  run();
+}
+
+// ---------- Scorciatoie ----------
+function keys(e) {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openSearch();
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
+  if (e.key === 'Escape' && ui.drawerOpen()) return ui.closeDrawer();
+  const k = e.key.toLowerCase();
+  if (k === '/') {
+    e.preventDefault();
+    openSearch();
+  } else if (k === 'n') F.newMenu(document.getElementById('new'), () => Prog.newProject());
+  else if (k === 'a') F.openTask(null);
+  else if (k === 'p') Prog.newProject();
+  else if (k === 'o') F.openTime(null);
+}
+
+// ---------- Avvio ----------
+async function boot() {
+  await store.init();
+  shell();
+  ui.initTips();
+  Prog.setCtxGetter(() => buildCtx());
+  F.setContext(() => ctx());
+  store.onChange(() => render());
+  S.onStatus(() => (document.getElementById('sync').innerHTML = syncHtml()));
+  S.onNetto(() => render());
+  G.onChange(() => render());
+  G.init();
+  document.addEventListener('keydown', keys);
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-gconnect]');
+    if (!b) return;
+    try {
+      await G.connect();
+      ui.toast('Google Calendar collegato');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+  });
+  addEventListener('hashchange', onHash);
+  addEventListener('pagehide', () => store.flush());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && store.flush());
+  onHash();
+  await S.start();
+  render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+boot();

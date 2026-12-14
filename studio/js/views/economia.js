@@ -1,0 +1,264 @@
+// Controllo economico: movimenti, scadenzario, analisi per commessa, area e cliente, collegamento Netto Pro.
+import * as store from '../store.js';
+import * as U from '../util.js';
+import * as ui from '../ui.js';
+import * as calc from '../calc.js';
+import * as F from '../forms.js';
+import * as S from '../sync.js';
+import { openProject } from './progetti.js';
+
+const { esc, AREAS, fmtEur, fmtEur0, fmtDate, fmtDateShort, today } = U;
+const V = { tab: 'movimenti', kind: '', q: '', sort: { key: 'date', dir: 'desc' }, psort: { key: 'fee', dir: 'desc' }, nettoFilter: 'da_abbinare' };
+const KN = { fattura: 'Fattura', incasso: 'Incasso', spesa: 'Spesa', fiscale: 'Tasse e contributi', prevista: 'Entrata prevista' };
+
+export function render(root, ctx, sub) {
+  if (sub) V.tab = sub;
+  const { st, ledger, stats, range, area } = ctx;
+  const tp = calc.totals(ledger, range, area);
+  const cr = calc.credits(ledger, area);
+  const fc = calc.forecast(ledger, area, 6);
+  const contr = U.sum(Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area)), (p) => p.fee);
+  const pl = ctx.periodName.toLowerCase();
+  root.innerHTML = `
+    <p class="note" style="margin:0 0 12px">Tutti i valori sono <b>i tuoi compensi</b>, non il fatturato di DOMOTEK o NEEDLE: i budget complessivi dei progetti restano a parte, solo come informazione.</p>
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="kpi" data-tip="Compensi contrattualizzati\nSomma dei compensi concordati sui progetti non archiviati"><span>Compensi concordati</span><b>${fmtEur0(contr)}</b><small>progetti aperti</small></div>
+      <div class="kpi"><span>Fatturato</span><b>${fmtEur0(tp.fatturato)}</b><small>${esc(pl)}</small></div>
+      <div class="kpi"><span>Incassi effettivi</span><b>${fmtEur0(tp.incassi)}</b><small>${esc(pl)}</small></div>
+      <div class="kpi" data-tip="Crediti\nFatture emesse non ancora incassate, a oggi"><span>Crediti aperti</span><b>${fmtEur0(cr.total)}</b><small>${cr.list.length} fatture</small></div>
+      <div class="kpi"><span>Entrate previste</span><b>${fmtEur0(fc.total)}</b><small>prossimi 6 mesi</small></div>
+      <div class="kpi"><span>Costi</span><b>${fmtEur0(tp.spese)}</b><small>${esc(pl)}</small></div>
+      <div class="kpi hero" style="grid-column:span 1"><span>Margine operativo</span><b>${fmtEur0(tp.margine)}</b><small>${esc(pl)}</small></div>
+      <div class="kpi" data-tip="Tasse e contributi\nEsclusi dal margine operativo: servono a calcolare il reddito netto (Fase 2)"><span>Tasse e contributi</span><b>${fmtEur0(tp.fiscale)}</b><small>a parte · ${esc(pl)}</small></div>
+    </div>
+    <div class="toolbar"><div class="seg" role="tablist">${[
+      ['movimenti', 'Movimenti'],
+      ['scadenzario', 'Scadenzario'],
+      ['commesse', 'Per commessa'],
+      ['aree', 'Per area e cliente'],
+      ['netto', 'Netto Pro'],
+    ]
+      .map(([k, l]) => `<button data-tab="${k}" class="${V.tab === k ? 'on' : ''}" role="tab" aria-selected="${V.tab === k}">${l}</button>`)
+      .join('')}</div><span class="grow"></span>
+      ${['fattura', 'incasso', 'spesa', 'prevista'].map((t) => `<button class="btn sm" data-new="${t}">${ui.icon('plus')}${{ fattura: 'Fattura', incasso: 'Incasso', spesa: 'Spesa', prevista: 'Prevista' }[t]}</button>`).join('')}</div>
+    <div data-body></div>`;
+  const body = root.querySelector('[data-body]');
+  if (V.tab === 'scadenzario') body.innerHTML = scadenzario(ledger, area);
+  else if (V.tab === 'commesse') body.innerHTML = commesse(st, stats, area);
+  else if (V.tab === 'aree') body.innerHTML = aree(st, ledger, range, pl);
+  else if (V.tab === 'netto') body.innerHTML = netto(ctx);
+  else body.innerHTML = movimenti(ledger, range, area, st);
+  bind(root, ctx);
+}
+
+function rowsFor(list, st) {
+  return list
+    .map((e) => {
+      const p = st.projects[e.project];
+      const neg = e.kind === 'spesa' || e.kind === 'fiscale';
+      const sub = [KN[e.kind], e.kind === 'fattura' ? (e.paid ? 'incassata ' + fmtDateShort(e.paid) : e.due ? 'scade ' + fmtDateShort(e.due) : 'da incassare') : '', e.cat || '', e.rec ? 'ricorrente' : ''].filter(Boolean).join(' · ');
+      const late = e.kind === 'fattura' && !e.paid && (e.due || e.date) < today();
+      return `<tr data-mv="${esc(e.ref)}" data-src="${e.src}" data-open>
+      <td>${fmtDateShort(e.date)}</td>
+      <td><div class="t-main">${esc(e.label || e.client || KN[e.kind])}${e.number ? ` <span class="faint">n. ${esc(e.number)}</span>` : ''}</div><div class="t-sub ${late ? 'late-t' : ''}">${esc(sub)}</div></td>
+      <td class="mhide">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : e.area ? ui.areaTag(e.area) : e.src === 'netto' ? '<span class="pill warn">da abbinare</span>' : '<span class="faint">—</span>'}</td>
+      <td class="mhide">${e.src === 'netto' ? '<span class="pill netto">NETTO</span>' : ''}</td>
+      <td class="n ${neg ? 'muted' : ''}">${neg ? '−' : ''}${fmtEur(e.amount)}</td></tr>`;
+    })
+    .join('');
+}
+
+function movimenti(ledger, range, area, st) {
+  let list = ledger.filter((e) => !e.derived && calc.inRange(e.date, range) && (area === 'all' || e.area === area) && !(e.future && e.kind !== 'prevista'));
+  if (V.kind) list = list.filter((e) => e.kind === V.kind);
+  if (V.q) {
+    const q = U.norm(V.q);
+    list = list.filter((e) => U.norm(`${e.label} ${e.client} ${e.number} ${e.cat} ${st.projects[e.project]?.name || ''}`).includes(q));
+  }
+  const g = { date: (e) => e.date, label: (e) => (e.label || '').toLowerCase(), amount: (e) => e.amount, project: (e) => st.projects[e.project]?.name || '' };
+  list = ui.sortBy(list, V.sort.key, V.sort.dir, g);
+  const tot = (k) => U.sum(list.filter((e) => e.kind === k), (e) => e.amount);
+  return `<div class="toolbar" style="margin-top:0"><div class="chips">${[
+    ['', 'Tutti'],
+    ['fattura', 'Fatture'],
+    ['incasso', 'Incassi'],
+    ['spesa', 'Spese'],
+    ['prevista', 'Previste'],
+    ['fiscale', 'Tasse'],
+  ]
+    .map(([k, l]) => `<button class="chip ${V.kind === k ? 'on' : ''}" data-kind="${k}">${l}</button>`)
+    .join('')}</div><div class="search" style="width:220px">${ui.icon('search')}<input class="ctl" placeholder="Cerca" value="${esc(V.q)}" data-q></div></div>
+  ${
+    list.length
+      ? `<div class="tbl-wrap"><table class="tbl stack-t"><thead><tr>${ui.th('Data', 'date', V.sort)}${ui.th('Descrizione', 'label', V.sort)}${ui.th('Progetto / area', 'project', V.sort, 'mhide')}<th class="mhide"></th>${ui.th('Importo', 'amount', V.sort, 'n')}</tr></thead>
+    <tbody>${rowsFor(list, st)}</tbody><tfoot><tr><td colspan="5" class="small" style="font-weight:500">Fatture ${fmtEur0(tot('fattura'))} · Incassi ${fmtEur0(tot('incasso'))} · Spese ${fmtEur0(tot('spesa'))}${tot('prevista') ? ' · Previste ' + fmtEur0(tot('prevista')) : ''}</td></tr></tfoot></table></div>`
+      : '<div class="card empty">Nessun movimento nel periodo. Cambia periodo in alto oppure aggiungine uno.</div>'
+  }`;
+}
+
+function scadenzario(ledger, area) {
+  const t = today();
+  const ok = (e) => area === 'all' || e.area === area;
+  const attivo = ledger.filter((e) => ok(e) && ((e.kind === 'fattura' && !e.paid) || e.kind === 'prevista')).map((e) => ({ ...e, when: e.kind === 'fattura' ? e.due || e.date : e.date }));
+  const passivo = ledger.filter((e) => ok(e) && (e.kind === 'spesa' || e.kind === 'fiscale') && e.date >= t && e.date <= U.addDays(t, 120)).map((e) => ({ ...e, when: e.date }));
+  const block = (title, list, sign) => {
+    if (!list.length) return `<div class="card"><h3>${title}</h3><div class="empty small">Niente in programma.</div></div>`;
+    list.sort((a, b) => a.when.localeCompare(b.when));
+    const groups = U.groupBy(list, (e) => (e.when < t ? 'scaduto' : e.when.slice(0, 7)));
+    return `<div class="card"><h3>${title}<span class="grow"></span><small>${fmtEur0(U.sum(list, (e) => e.amount))}</small></h3>${[...groups]
+      .map(
+        ([k, l]) => `<div class="group-h">${k === 'scaduto' ? '<span class="late-t">Scaduto</span>' : esc(U.monthLabel(k, true))}<span class="faint">${fmtEur0(U.sum(l, (e) => e.amount))}</span></div>
+        <div class="tasks">${l
+          .map(
+            (e) => `<button class="task" data-mv="${esc(e.ref)}" data-src="${e.src}" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;grid-template-columns:64px minmax(0,1fr) auto"><span class="small ${e.when < t ? 'late-t' : 'muted'}">${fmtDateShort(e.when)}</span><span class="tt"><span>${esc(e.label || e.client || KN[e.kind])}</span><span class="meta"><span>${KN[e.kind]}${e.src === 'netto' ? ' · Netto' : ''}</span>${e.area ? ui.areaTag(e.area) : ''}</span></span><span class="num">${sign}${fmtEur0(e.amount)}</span></button>`
+          )
+          .join('')}</div>`
+      )
+      .join('')}</div>`;
+  };
+  return `<div class="grid g2">${block('Entrate attese', attivo, '')}${block('Uscite programmate (4 mesi)', passivo, '−')}</div>
+    <p class="small faint">Entrate: fatture non incassate alla scadenza e entrate previste. Uscite: spese future e ricorrenti inserite qui.</p>`;
+}
+
+function commesse(st, stats, area) {
+  const ps = Object.values(st.projects).filter((p) => p.status !== 'archiviato' && (area === 'all' || p.area === area));
+  if (!ps.length) return '<div class="card empty">Nessun progetto.</div>';
+  const g = {
+    name: (p) => p.name.toLowerCase(),
+    fee: (p) => stats[p.id].fee,
+    fatturato: (p) => stats[p.id].fatturato,
+    incassato: (p) => stats[p.id].incassato,
+    daIncassare: (p) => stats[p.id].daIncassare,
+    costi: (p) => stats[p.id].costi,
+    margine: (p) => stats[p.id].margine,
+    pct: (p) => stats[p.id].marginePct,
+    rate: (p) => stats[p.id].rateEff ?? -1,
+    sal: (p) => stats[p.id].salDaFatturare,
+  };
+  const rows = ui.sortBy(ps, V.psort.key, V.psort.dir, g);
+  const tot = (k) => U.sum(ps, (p) => stats[p.id][k]);
+  return `<div class="tbl-wrap"><table class="tbl stack-t"><thead><tr>${ui.th('Commessa', 'name', V.psort)}${ui.th('Compenso', 'fee', V.psort, 'n')}${ui.th('Fatturato', 'fatturato', V.psort, 'n mhide')}${ui.th('Incassato', 'incassato', V.psort, 'n')}${ui.th('Da incassare', 'daIncassare', V.psort, 'n mhide')}${ui.th('Maturato da fatt.', 'sal', V.psort, 'n mhide')}${ui.th('Costi', 'costi', V.psort, 'n mhide')}${ui.th('Margine', 'margine', V.psort, 'n')}${ui.th('Marg. %', 'pct', V.psort, 'n mhide')}${ui.th('€/h', 'rate', V.psort, 'n mhide')}</tr></thead><tbody>${rows
+    .map((p) => {
+      const s = stats[p.id];
+      return `<tr data-proj="${p.id}" data-open><td><div class="t-main"><i class="dot ${p.area}"></i> ${esc(p.name)}</div><div class="t-sub">${esc(p.client || '')}${p.budget ? ' · budget progetto ' + fmtEur0(p.budget) : ''}</div></td><td class="n">${fmtEur0(s.fee)}</td><td class="n mhide">${fmtEur0(s.fatturato)}</td><td class="n">${fmtEur0(s.incassato)}</td><td class="n mhide">${fmtEur0(s.daIncassare)}</td><td class="n mhide ${s.salDaFatturare > 0 ? 'soon-t' : ''}">${s.salDaFatturare ? fmtEur0(s.salDaFatturare) : '—'}</td><td class="n mhide">${fmtEur0(s.costi)}${s.costDelta > 0 ? ' <span class="late-t">▲</span>' : ''}</td><td class="n">${fmtEur0(s.margine)}</td><td class="n mhide">${s.fee ? Math.round(s.marginePct) + '%' : '—'}</td><td class="n mhide">${s.rateEff === null ? '—' : fmtEur0(s.rateEff)}</td></tr>`;
+    })
+    .join('')}</tbody><tfoot><tr><td>Totale</td><td class="n">${fmtEur0(tot('fee'))}</td><td class="n mhide">${fmtEur0(tot('fatturato'))}</td><td class="n">${fmtEur0(tot('incassato'))}</td><td class="n mhide">${fmtEur0(tot('daIncassare'))}</td><td class="n mhide">${fmtEur0(tot('salDaFatturare'))}</td><td class="n mhide">${fmtEur0(tot('costi'))}</td><td class="n">${fmtEur0(tot('margine'))}</td><td class="mhide"></td><td class="mhide"></td></tr></tfoot></table></div>
+  <p class="small faint">Margine = compenso concordato − costi diretti. “Maturato da fatturare” = compenso × avanzamento − fatturato.</p>`;
+}
+
+function aree(st, ledger, range, pl) {
+  const ts = calc.timeStats(st, range, 'all');
+  const rows = U.AREA_IDS.map((a) => {
+    const t = calc.totals(ledger, range, a);
+    const h = ts.byArea[a] / 60;
+    return { a, ...t, h, rate: h ? t.margine / h : null };
+  });
+  const und = ledger.filter((e) => !e.area && calc.inRange(e.date, range) && (e.kind === 'incasso' || e.kind === 'spesa' || e.kind === 'fattura'));
+  const clients = new Map();
+  for (const e of ledger) {
+    if (!calc.inRange(e.date, range) || !(e.kind === 'fattura' || e.kind === 'incasso')) continue;
+    const k = (e.client || st.projects[e.project]?.client || '').trim() || '(senza cliente)';
+    const c = clients.get(k) || { fatt: 0, inc: 0 };
+    if (e.kind === 'fattura') c.fatt += e.amount;
+    else c.inc += e.amount;
+    clients.set(k, c);
+  }
+  const cl = [...clients].sort((a, b) => b[1].fatt + b[1].inc - (a[1].fatt + a[1].inc));
+  return `<div class="grid g2"><div class="card"><h3>Per area<span class="grow"></span><small>${esc(pl)}</small></h3>
+    <div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr><th>Area</th><th class="n">Fatturato</th><th class="n">Incassi</th><th class="n">Spese</th><th class="n">Margine</th><th class="n">Ore</th><th class="n">€/h</th></tr></thead><tbody>${rows
+      .map((r) => `<tr><td>${ui.areaTag(r.a)}</td><td class="n">${fmtEur0(r.fatturato)}</td><td class="n">${fmtEur0(r.incassi)}</td><td class="n">${fmtEur0(r.spese)}</td><td class="n"><b>${fmtEur0(r.margine)}</b></td><td class="n">${U.fmtNum(r.h)}</td><td class="n">${r.rate === null ? '—' : fmtEur0(r.rate)}</td></tr>`)
+      .join('')}</tbody></table></div>
+    ${und.length ? `<p class="small muted">${und.length} movimenti del periodo non hanno un'area (${fmtEur0(U.sum(und, (e) => e.amount))}): abbinali per vederli qui.</p>` : ''}</div>
+    <div class="card"><h3>Per cliente<span class="grow"></span><small>${esc(pl)}</small></h3>${
+      cl.length
+        ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr><th>Cliente</th><th class="n">Fatturato</th><th class="n">Incassato</th></tr></thead><tbody>${cl
+            .slice(0, 15)
+            .map(([k, c]) => `<tr><td>${esc(k)}</td><td class="n">${fmtEur0(c.fatt)}</td><td class="n">${fmtEur0(c.inc)}</td></tr>`)
+            .join('')}</tbody></table></div>`
+        : '<div class="empty small">Nessuna fattura o incasso nel periodo.</div>'
+    }</div></div>`;
+}
+
+function netto(ctx) {
+  const n = ctx.netto;
+  const s = S.getStatus();
+  const linked = !!n?.items;
+  if (!linked)
+    return `<div class="card" style="max-width:760px"><h3>${ui.icon('link')} Collega Netto Pro</h3>
+      <p>Il gestionale legge da Netto Pro le fatture, gli incassi e le spese della partita IVA, <b>in sola lettura</b>: in Netto non cambia nulla.</p>
+      <ol class="muted" style="padding-left:18px;line-height:1.7"><li>Entra con l'account di Netto (Impostazioni → Account).</li><li>I movimenti arrivano da soli e si aggiornano a ogni apertura.</li><li>Tu li abbini a progetto o area una volta; per i clienti ricorrenti basta una regola.</li></ol>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn primary" href="#impostazioni">Vai ad Account e collegamenti</a><label class="btn">${ui.icon('upload')}Oppure carica il backup di Netto<input type="file" accept=".json,application/json" data-nfile hidden></label></div></div>`;
+  const items = ctx.ledger.filter((e) => e.src === 'netto');
+  const all = n.items.length;
+  const ignored = all - items.length;
+  let list = items;
+  if (V.nettoFilter === 'da_abbinare') list = items.filter((e) => !e.area && !e.project);
+  list = list.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return `<div class="card" style="margin-bottom:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px"><b>Netto Pro</b> · ${n.source === 'file' ? 'da file di backup' : 'collegato in sola lettura'}<div class="small muted">Ultima lettura ${n.fetchedAt ? fmtDate(n.fetchedAt.slice(0, 10)) + ' ' + n.fetchedAt.slice(11, 16) : '—'} · ${all} movimenti P.IVA${ignored ? ` · ${ignored} esclusi` : ''}</div></div>
+      ${n.source === 'file' ? `<label class="btn sm">${ui.icon('upload')}Carica backup più recente<input type="file" accept=".json,application/json" data-nfile hidden></label>` : `<button class="btn sm" data-nrefresh ${s.email ? '' : 'disabled'}>${ui.icon('refresh')}Aggiorna ora</button>`}
+    </div>
+    <div class="toolbar" style="margin-top:0"><div class="seg">${[
+      ['da_abbinare', `Da abbinare (${items.filter((e) => !e.area && !e.project).length})`],
+      ['tutti', 'Tutti'],
+    ]
+      .map(([k, l]) => `<button data-nf="${k}" class="${V.nettoFilter === k ? 'on' : ''}">${l}</button>`)
+      .join('')}</div></div>
+    ${list.length ? `<div class="tbl-wrap"><table class="tbl stack-t"><tbody>${rowsFor(list, ctx.st)}</tbody></table></div>` : `<div class="card empty">${V.nettoFilter === 'da_abbinare' ? 'Tutti i movimenti di Netto sono abbinati.' : 'Nessun movimento P.IVA in Netto Pro.'}</div>`}
+    <p class="small faint">Le fatture vengono dalla sezione Fatture di Netto Pro; incassi e spese dai movimenti dei conti con ambito P.IVA. Giroconti e rimborsi sono esclusi.</p>`;
+}
+
+function bind(root, ctx) {
+  root.querySelectorAll('[data-tab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      V.tab = b.dataset.tab;
+      history.replaceState(null, '', '#economia' + (V.tab === 'movimenti' ? '' : '/' + V.tab));
+      ctx.rerender();
+    })
+  );
+  root.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => F.openMove(null, b.dataset.new)));
+  root.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => ((V.kind = b.dataset.kind), ctx.rerender())));
+  root.querySelectorAll('[data-nf]').forEach((b) => b.addEventListener('click', () => ((V.nettoFilter = b.dataset.nf), ctx.rerender())));
+  root.querySelectorAll('th[data-sort]').forEach((th) =>
+    th.addEventListener('click', () => {
+      ui.toggleSort(V.tab === 'commesse' ? V.psort : V.sort, th.dataset.sort);
+      ctx.rerender();
+    })
+  );
+  root.querySelectorAll('[data-mv]').forEach((r) => r.addEventListener('click', () => (r.dataset.src === 'netto' ? F.openNettoItem(r.dataset.mv) : F.openMove(r.dataset.mv.split(':')[0]))));
+  root.querySelectorAll('[data-proj]').forEach((r) => r.addEventListener('click', () => openProject(r.dataset.proj, 'economia')));
+  const q = root.querySelector('[data-q]');
+  q?.addEventListener(
+    'input',
+    U.debounce(() => {
+      V.q = q.value;
+      ctx.rerender();
+      const n = root.querySelector('[data-q]');
+      n.focus();
+      n.setSelectionRange(n.value.length, n.value.length);
+    }, 200)
+  );
+  root.querySelector('[data-nrefresh]')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await S.refreshNetto();
+      ui.toast('Dati di Netto Pro aggiornati');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+  });
+  root.querySelectorAll('[data-nfile]').forEach((inp) =>
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0];
+      if (!f) return;
+      try {
+        const n = S.importNettoFile(await f.text());
+        ui.toast(`Letti ${n.items.length} movimenti P.IVA dal backup di Netto`);
+      } catch (err) {
+        ui.toast(err.message);
+      }
+    })
+  );
+  void AREAS;
+  void store;
+}

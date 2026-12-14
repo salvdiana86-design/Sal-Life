@@ -1,0 +1,298 @@
+// Impostazioni: account e sincronizzazione, Netto Pro, Google Calendar, Notion, obiettivi, dati.
+import * as store from '../store.js';
+import * as U from '../util.js';
+import * as ui from '../ui.js';
+import * as S from '../sync.js';
+import * as G from '../gcal.js';
+import * as IO from '../io.js';
+import * as D from '../demo.js';
+
+const { esc, AREAS, AREA_IDS } = U;
+let codeStep = false;
+
+export function render(root, ctx) {
+  const st = store.state();
+  const s = S.getStatus();
+  const n = ctx.netto;
+  const g = G.cfg();
+  const rules = Object.entries(st.settings.clientRules || {});
+  const splitSum = AREA_IDS.reduce((a, k) => a + (Number(st.settings.split[k]) || 0), 0);
+  root.innerHTML = `<div class="grid" style="max-width:880px">
+
+  <section class="card"><h3>${ui.icon('cloud')} Account e sincronizzazione</h3>
+    ${
+      s.email
+        ? `<p style="margin:0 0 10px">Collegato come <b>${esc(s.email)}</b> (account di Netto). ${statusLine(s)}</p>
+           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="syncnow">${ui.icon('refresh')}Sincronizza ora</button>
+           <label class="check">${'<input type="checkbox" data-cloud ' + (S.cloudOn() ? 'checked' : '') + '>'}<span>Sincronizza i dati del gestionale tra i dispositivi</span></label>
+           <span style="flex:1"></span><button class="btn ghost" data-act="logout">Esci</button></div>
+           <p class="small faint" style="margin:10px 0 0">Progetti, attività e ore viaggiano cifrati in un record separato dello stesso server di Netto. Netto non lo legge e i suoi dati non vengono mai modificati.</p>`
+        : `<p class="muted" style="margin:0 0 12px">Entra con l'email e la password della <b>sincronizzazione di Netto</b>. Servono per due cose: leggere da Netto Pro entrate e uscite della P.IVA (solo lettura) e avere gli stessi dati su iPhone e PC. Senza accesso il gestionale funziona lo stesso, con i dati solo su questo dispositivo.</p>
+           <form class="fgrid" data-login>${
+             codeStep
+               ? ui.fText('code', 'Codice a due fattori (app di autenticazione)', '', { im: 'numeric', af: true, full: true })
+               : `${ui.fText('email', 'Email', '', { type: 'email', req: true })}<label class="field"><span>Password</span><input class="ctl" name="pw" type="password" autocomplete="current-password" required></label>`
+           }<div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn primary">${codeStep ? 'Verifica codice' : 'Accedi'}</button><span class="small faint">La password non lascia il dispositivo: si usa per cifrare, come in Netto.</span></div></form>
+           ${s.phase === 'error' && s.error ? `<p class="small late-t">${esc(s.error)}</p>` : ''}`
+    }
+  </section>
+
+  <section class="card"><h3>${ui.icon('wallet')} Netto Pro · contabilità P.IVA in sola lettura</h3>
+    ${
+      n?.items
+        ? `<p style="margin:0 0 10px">${n.source === 'file' ? 'Letto da file di backup' : 'Collegato'}: <b>${n.items.length}</b> movimenti P.IVA (${n.items.filter((i) => i.kind === 'fattura').length} fatture). Ultima lettura ${n.fetchedAt ? U.fmtDate(n.fetchedAt.slice(0, 10)) + ' ' + n.fetchedAt.slice(11, 16) : '—'}.</p>
+           <div style="display:flex;gap:8px;flex-wrap:wrap">${s.email ? `<button class="btn" data-act="nrefresh">${ui.icon('refresh')}Aggiorna da Netto</button>` : ''}<a class="btn" href="#economia/netto">Abbina movimenti</a><label class="btn">${ui.icon('upload')}Carica backup di Netto<input type="file" accept=".json,application/json" data-nfile hidden></label><button class="btn ghost danger" data-act="nclear">Scollega</button></div>`
+        : `<p class="muted" style="margin:0 0 10px">${s.email ? 'Nessun dato letto ancora.' : 'Accedi qui sopra: fatture, incassi e spese della P.IVA arriveranno da soli.'} In alternativa carica il file di backup esportato da Netto Pro (Impostazioni → Backup).</p>
+           <div style="display:flex;gap:8px;flex-wrap:wrap">${s.email ? `<button class="btn primary" data-act="nrefresh">${ui.icon('refresh')}Leggi da Netto Pro</button>` : ''}<label class="btn">${ui.icon('upload')}Carica backup di Netto<input type="file" accept=".json,application/json" data-nfile hidden></label></div>`
+    }
+    ${
+      rules.length
+        ? `<div class="section-title">Regole per cliente</div><div class="links-list">${rules
+            .map(([k, r]) => `<div class="lrow"><span style="flex:1">${esc(k)}</span>${r.project ? `<span class="small muted">${esc(store.get('projects', r.project)?.name || '')}</span>` : ''}${ui.areaTag(r.area)}<button class="btn sm icon ghost" data-delrule="${esc(k)}" aria-label="Elimina regola">${ui.icon('x')}</button></div>`)
+            .join('')}</div>`
+        : ''
+    }
+  </section>
+
+  <section class="card"><h3>${ui.icon('calendar')} Google Calendar</h3>
+    <p class="muted" style="margin:0 0 10px">Legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“Studio – Gestionale”</b>. Il calendario principale non viene mai modificato.</p>
+    <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
+      ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario Studio', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
+      G.connected()
+        ? `<span class="pill ok">Collegato</span><button class="btn" data-act="gpush">${ui.icon('refresh')}Aggiorna il calendario Studio</button><button class="btn" data-act="gcals">Scegli i calendari da leggere</button><button class="btn ghost" data-act="gdisc">Scollega</button>`
+        : `<button class="btn primary" data-act="gconn" ${g.clientId ? '' : 'disabled'}>Collega Google Calendar</button>`
+    }</div>
+    ${G.error() ? `<p class="small late-t">${esc(G.error())}</p>` : ''}${g.lastPush ? `<p class="small faint">Ultimo aggiornamento del calendario Studio: ${U.fmtDate(g.lastPush.slice(0, 10))} ${g.lastPush.slice(11, 16)}</p>` : ''}
+    <details style="margin-top:10px"><summary class="small" style="cursor:pointer">Come creare l'ID client (una volta, gratis, circa 10 minuti)</summary>
+      <ol class="small muted" style="padding-left:18px;line-height:1.7">
+        <li>Vai su <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Studio gestionale”).</li>
+        <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b>.</li>
+        <li>In <i>Schermata consenso OAuth</i> scegli “Esterno”, inserisci nome e la tua email; in <i>Utenti di test</i> aggiungi la tua email Google.</li>
+        <li>In <i>Credenziali → Crea credenziali → ID client OAuth</i> scegli “Applicazione web” e in <i>Origini JavaScript autorizzate</i> inserisci <code>${esc(location.origin)}</code>.</li>
+        <li>Copia l'ID client qui sopra e premi “Collega Google Calendar”.</li>
+      </ol>
+      <p class="small faint">Con l'app in modalità di test Google chiede di riconfermare l'accesso di tanto in tanto: basta un tocco su “Collega Google”.</p></details>
+  </section>
+
+  <section class="card"><h3>${ui.icon('file')} Notion</h3>
+    <p class="muted" style="margin:0 0 10px">Compatibile con il tuo database <i>PROGETTI Domotek – Dianica – Needle</i>: riconosce Attività, Azienda, Cliente, Stato, Scadenza, Priorità, Prossima azione e ORE di lavoro.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn">${ui.icon('upload')}Importa attività da CSV di Notion<input type="file" accept=".csv,text/csv" data-csv="attivita" hidden></label><label class="btn">${ui.icon('upload')}Importa progetti da CSV<input type="file" accept=".csv,text/csv" data-csv="progetti" hidden></label>
+      <button class="btn" data-act="nt">${ui.icon('download')}Esporta attività per Notion</button><button class="btn" data-act="np">${ui.icon('download')}Esporta progetti per Notion</button></div>
+    <p class="small faint" style="margin:10px 0 0">Da Notion: menu ••• del database → Esporta → CSV. Per riportare le attività in Notion: ••• → Unisci con CSV. Ogni scheda progetto ha anche “Copia scheda per Notion”. Nei collegamenti del progetto puoi incollare link a pagine Notion.</p>
+  </section>
+
+  <section class="card"><h3>${ui.icon('flag')} Obiettivi di base</h3>
+    <form class="fgrid" data-goals>${ui.fNum('weeklyHours', 'Ore di lavoro a settimana', st.settings.weeklyHours)}${ui.fEur('targetNet', 'Obiettivo netto mensile', st.settings.targetNet)}
+      ${AREA_IDS.map((a) => ui.fNum('split_' + a, `Quota ${AREAS[a].name} (%)`, st.settings.split[a])).join('')}</form>
+    <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:8px 0 0">Le quote sommano a ${splitSum}%. Servono come riferimento nei grafici per area; la sezione Obiettivi completa arriva con la Fase 2.</p>
+  </section>
+
+  <section class="card"><h3>${ui.icon('settings')} Categorie di spesa</h3>
+    <form data-cats><textarea class="ctl" name="cats" rows="6">${esc(st.settings.cats.join('\n'))}</textarea></form>
+    <p class="small faint" style="margin:8px 0 0">Una per riga. “Tasse e imposte” e “Contributi Inarcassa” ci sono sempre e restano fuori dal margine operativo.</p>
+  </section>
+
+  <section class="card"><h3>${ui.icon('download')} Dati</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn" data-act="xlsx">${ui.icon('download')}Esporta tutto in Excel</button>${Object.entries(IO.TABLES)
+      .map(([k, t]) => `<button class="btn" data-csvout="${k}">CSV ${esc(t.name)}</button>`)
+      .join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn" data-act="backup">${ui.icon('download')}Backup completo</button><label class="btn">${ui.icon('upload')}Ripristina backup<input type="file" accept=".json,application/json" data-restore hidden></label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${D.hasDemo() ? `<button class="btn" data-act="nodemo">Rimuovi i dati di esempio</button>` : `<button class="btn" data-act="demo">Carica dati di esempio</button>`}<span style="flex:1"></span><button class="btn ghost danger" data-act="wipe">${ui.icon('trash')}Elimina tutti i dati del gestionale</button></div>
+    <p class="small faint" style="margin:10px 0 0">I dati sono salvati su questo dispositivo${s.email && S.cloudOn() ? ' e, cifrati, nel cloud' : ''}. Un backup ogni tanto non guasta.</p>
+  </section>
+
+  <section class="card"><h3>Installa come app</h3>
+    <p class="small muted" style="margin:0">iPhone: apri in Safari → Condividi → “Aggiungi alla schermata Home”. PC Windows: in Chrome o Edge, icona di installazione nella barra degli indirizzi. Funziona anche senza connessione; si sincronizza quando torna la rete.</p>
+    <p class="small faint" style="margin:8px 0 0">Studio · versione ${esc(ctx.version)}</p>
+  </section></div>`;
+  bind(root, ctx);
+}
+
+function statusLine(s) {
+  if (s.phase === 'syncing') return '<span class="muted">Sincronizzazione in corso…</span>';
+  if (s.phase === 'error') return `<span class="late-t">${esc(s.error)}</span>`;
+  if (s.phase === 'local') return '<span class="muted">Sincronizzazione del gestionale spenta: dati solo su questo dispositivo.</span>';
+  return s.lastSync ? `<span class="muted">Ultima sincronizzazione ${U.fmtDate(s.lastSync.slice(0, 10))} ${new Date(s.lastSync).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</span>` : '';
+}
+
+function bind(root, ctx) {
+  const act = (name, fn) => root.querySelector(`[data-act=${name}]`)?.addEventListener('click', fn);
+  const login = root.querySelector('[data-login]');
+  login?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = login.querySelector('button');
+    btn.disabled = true;
+    try {
+      if (codeStep) {
+        await S.verifyCode(login.code.value);
+        codeStep = false;
+      } else {
+        const r = await S.login(login.email.value, login.pw.value);
+        if (r.needsCode) codeStep = true;
+      }
+      ctx.rerender();
+      if (!codeStep) ui.toast('Accesso effettuato');
+    } catch (err) {
+      ui.toast(err.message);
+      btn.disabled = false;
+    }
+  });
+  act('syncnow', () => S.syncNow().then(() => ui.toast(S.getStatus().error || 'Sincronizzato')));
+  root.querySelector('[data-cloud]')?.addEventListener('change', (e) => {
+    S.setCloud(e.target.checked);
+    ctx.rerender();
+  });
+  act('logout', async () => {
+    if (!(await ui.confirmDialog({ title: 'Uscire dal gestionale?', text: 'I dati restano su questo dispositivo. Netto resta collegato come prima.', ok: 'Esci', danger: false }))) return;
+    await S.logout();
+    ctx.rerender();
+  });
+  act('nrefresh', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const n = await S.refreshNetto();
+      ui.toast(`Letti ${n.items.length} movimenti P.IVA da Netto Pro`);
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    ctx.rerender();
+  });
+  act('nclear', async () => {
+    if (await ui.confirmDialog({ title: 'Scollegare Netto Pro?', text: 'I movimenti letti da Netto spariscono dal gestionale (in Netto non cambia nulla). Gli abbinamenti fatti restano e torneranno validi se ricolleghi.', ok: 'Scollega' })) S.clearNetto();
+  });
+  root.querySelectorAll('[data-nfile]').forEach((inp) =>
+    inp.addEventListener('change', async () => {
+      try {
+        const n = S.importNettoFile(await inp.files[0].text());
+        ui.toast(`Letti ${n.items.length} movimenti P.IVA dal backup`);
+      } catch (err) {
+        ui.toast(err.message);
+      }
+    })
+  );
+  root.querySelectorAll('[data-delrule]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const r = { ...(store.settings().clientRules || {}) };
+      delete r[b.dataset.delrule];
+      store.setSettings({ clientRules: r });
+    })
+  );
+  // Google
+  const gf = root.querySelector('[data-gform]');
+  ui.autosave(gf, (v) => {
+    store.setSettings({ gcal: { ...G.cfg(), clientId: v.clientId, write: v.write, writeProjects: v.writeProjects } });
+    const b = root.querySelector('[data-act=gconn]');
+    if (b) b.disabled = !v.clientId;
+  });
+  act('gconn', async () => {
+    try {
+      await G.connect();
+      ui.toast('Google Calendar collegato');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    ctx.rerender();
+  });
+  act('gdisc', () => {
+    G.disconnect();
+    ctx.rerender();
+  });
+  act('gpush', async () => {
+    await G.push();
+    ui.toast(G.error() || 'Calendario Studio aggiornato');
+    ctx.rerender();
+  });
+  act('gcals', async () => {
+    try {
+      const cals = await G.listCalendars();
+      const cur = G.cfg().readCals?.length ? G.cfg().readCals : cals.filter((c) => c.primary).map((c) => c.id);
+      ui.modal({
+        title: 'Calendari da mostrare',
+        body: `<div style="display:flex;flex-direction:column;gap:4px">${cals
+          .filter((c) => c.id !== G.cfg().calendarId)
+          .map((c) => `<label class="check"><input type="checkbox" name="c" value="${esc(c.id)}" ${cur.includes(c.id) ? 'checked' : ''}><i class="dot" style="background:${esc(/^#[0-9a-f]{3,6}$/i.test(c.color || '') ? c.color : '#999')}"></i><span>${esc(c.name)}${c.primary ? ' (principale)' : ''}</span></label>`)
+          .join('')}</div>`,
+        onOk: (f) => {
+          const sel = [...f.querySelectorAll('[name=c]:checked')].map((x) => x.value);
+          const names = Object.fromEntries(cals.map((c) => [c.id, c.name]));
+          store.setSettings({ gcal: { ...G.cfg(), readCals: sel, calNames: names } });
+          G.resetCache();
+        },
+      });
+    } catch (err) {
+      ui.toast(err.message);
+    }
+  });
+  // Notion e CSV
+  root.querySelectorAll('[data-csv]').forEach((inp) =>
+    inp.addEventListener('change', async () => {
+      try {
+        const r = IO.importCSV(inp.dataset.csv, await inp.files[0].text());
+        ui.toast(`Importate ${r.n} righe${r.skipped ? `, ${r.skipped} già presenti saltate` : ''}`);
+      } catch (err) {
+        ui.toast(err.message);
+      }
+      inp.value = '';
+    })
+  );
+  act('nt', () => IO.downloadText(IO.notionTasksCSV(), `Attivita per Notion ${U.today()}.csv`));
+  act('np', () => IO.downloadText(IO.notionProjectsCSV(), `Progetti per Notion ${U.today()}.csv`));
+  // Obiettivi
+  ui.autosave(root.querySelector('[data-goals]'), (v) => {
+    const split = {};
+    for (const a of AREA_IDS) split[a] = Number(v['split_' + a]) || 0;
+    store.setSettings({ weeklyHours: Number(v.weeklyHours) || 40, targetNet: Number(v.targetNet) || 0, split });
+  });
+  ui.autosave(root.querySelector('[data-cats]'), (v) => {
+    const cats = v.cats
+      .split('\n')
+      .map((x) => x.trim())
+      .filter((x) => x && !U.FISCAL_CATS.includes(x));
+    if (cats.length) store.setSettings({ cats });
+  });
+  // Dati
+  act('xlsx', () => IO.exportExcel().catch((e) => ui.toast(e.message)));
+  root.querySelectorAll('[data-csvout]').forEach((b) => b.addEventListener('click', () => IO.downloadText(IO.tableCSV(b.dataset.csvout), `${IO.TABLES[b.dataset.csvout].name} ${U.today()}.csv`)));
+  act('backup', () => IO.downloadText(IO.backupJSON(), `Studio backup ${U.today()}.json`, 'application/json'));
+  root.querySelector('[data-restore]')?.addEventListener('change', async (e) => {
+    try {
+      const incoming = IO.readBackup(await e.target.files[0].text());
+      ui.modal({
+        title: 'Ripristina backup',
+        body: `<p class="muted" style="margin-top:0">Come vuoi usare il backup?</p><label class="check"><input type="radio" name="m" value="merge" checked><span><b>Unisci</b>: aggiunge e aggiorna, non cancella nulla</span></label><label class="check"><input type="radio" name="m" value="replace"><span><b>Sostituisci</b>: i dati attuali vengono rimpiazzati dal backup</span></label>`,
+        ok: 'Ripristina',
+        onOk: async (f) => {
+          const mode = f.querySelector('[name=m]:checked').value;
+          if (mode === 'replace') {
+            if (!(await ui.confirmDialog({ title: 'Sostituire tutti i dati?', text: 'I dati attuali del gestionale verranno rimpiazzati dal backup.', ok: 'Sostituisci', typeWord: 'SOSTITUISCI' }))) return false;
+            const now = Date.now();
+            const cur = store.state();
+            const deleted = { ...incoming.deleted };
+            for (const c of store.COLLS) for (const id of Object.keys(cur[c])) if (!incoming[c]?.[id]) deleted[c + ':' + id] = now;
+            store.replace({ ...incoming, deleted, settings: { ...incoming.settings, u: now } }, 'local');
+          } else store.replace(store.merge(store.state(), incoming), 'local');
+          ui.toast('Backup ripristinato');
+        },
+      });
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    e.target.value = '';
+  });
+  act('demo', () => {
+    ctx.loadDemo();
+  });
+  act('nodemo', () => {
+    const n = D.removeDemo();
+    ui.toast(`Rimossi ${n} elementi di esempio`);
+  });
+  act('wipe', async () => {
+    if (!(await ui.confirmDialog({ title: 'Eliminare tutti i dati del gestionale?', text: 'Progetti, attività, movimenti inseriti qui e ore verranno cancellati, anche dagli altri dispositivi sincronizzati. Netto non viene toccato. Fai prima un backup se hai dubbi.', ok: 'Elimina tutto', typeWord: 'ELIMINA' }))) return;
+    const st = store.state();
+    const pairs = [];
+    for (const c of store.COLLS) for (const id of Object.keys(st[c])) pairs.push([c, id]);
+    store.removeMany(pairs);
+    ui.toast('Dati eliminati');
+  });
+}
