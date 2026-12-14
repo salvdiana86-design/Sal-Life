@@ -106,7 +106,7 @@ export async function login(email, pw) {
   const c = client();
   const apw = await authPassword(email, pw);
   const { error } = await c.auth.signInWithPassword({ email, password: apw });
-  if (error) throw new Error(/invalid/i.test(error.message) ? 'Email o password non corrette (sono quelle della sincronizzazione di Netto)' : /confirm/i.test(error.message) ? "Conferma prima l'email (controlla la posta)" : error.message);
+  if (error) throw new Error(/invalid/i.test(error.message) ? 'Email o password non corrette. Sono le stesse di Netto; se non hai un account, tocca "Crea account".' : /confirm/i.test(error.message) ? "Conferma prima l'email: apri il link che ti è arrivato, poi accedi" : error.message);
   const { data: aal } = await c.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
     pending = { email, pw };
@@ -115,6 +115,25 @@ export async function login(email, pw) {
   await finishLogin(email, pw);
   return { ok: true };
 }
+// Nuovo account: identico a quello creato da Netto (stesso server, stessa password derivata),
+// quindi funziona anche per entrare in Netto. Non legge né scrive dati di Netto.
+export async function signup(email, pw, pw2) {
+  email = normEmail(email);
+  if (!email || !pw) throw new Error('Inserisci email e password');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Email non valida');
+  if (pw.length < 8) throw new Error('La password deve avere almeno 8 caratteri');
+  if (pw2 !== undefined && pw !== pw2) throw new Error('Le due password non coincidono');
+  const c = client();
+  const apw = await authPassword(email, pw);
+  const { data, error } = await c.auth.signUp({ email, password: apw, options: { emailRedirectTo: location.href.split('#')[0] } });
+  if (error) throw new Error(/registered|exists/i.test(error.message) ? 'Esiste già un account con questa email: usa "Accedi"' : /rate limit/i.test(error.message) ? 'Troppe registrazioni in poco tempo: riprova tra un po\'' : /password/i.test(error.message) ? 'Password troppo debole: usane una più lunga' : error.message);
+  // con la conferma email attiva, un indirizzo già registrato torna senza identità
+  if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('Esiste già un account con questa email: usa "Accedi"');
+  if (!data?.session) return { checkEmail: true, email };
+  await finishLogin(email, pw);
+  return { ok: true };
+}
+
 export async function verifyCode(code) {
   const c = client();
   const { data } = await c.auth.mfa.listFactors();

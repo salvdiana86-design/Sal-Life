@@ -10,6 +10,8 @@ import * as F from '../forms.js';
 
 const { esc, AREAS, AREA_IDS } = U;
 let codeStep = false;
+let authMode = 'login'; // 'login' oppure 'signup'
+let sentTo = ''; // email a cui è partita la conferma
 
 export function render(root, ctx) {
   const st = store.state();
@@ -23,17 +25,33 @@ export function render(root, ctx) {
   <section class="card"><h3>${ui.icon('cloud')} Account e sincronizzazione</h3>
     ${
       s.email
-        ? `<p style="margin:0 0 10px">Collegato come <b>${esc(s.email)}</b> (account di Netto). ${statusLine(s)}</p>
+        ? `<p style="margin:0 0 10px">Collegato come <b>${esc(s.email)}</b> (stesso account di Netto). ${statusLine(s)}</p>
            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" data-act="syncnow">${ui.icon('refresh')}Sincronizza ora</button>
            <label class="check">${'<input type="checkbox" data-cloud ' + (S.cloudOn() ? 'checked' : '') + '>'}<span>Sincronizza i dati del gestionale tra i dispositivi</span></label>
            <span style="flex:1"></span><button class="btn ghost" data-act="logout">Esci</button></div>
            <p class="small faint" style="margin:10px 0 0">Progetti, attività e ore viaggiano cifrati in un record separato dello stesso server di Netto. Netto non lo legge e i suoi dati non vengono mai modificati.</p>`
-        : `<p class="muted" style="margin:0 0 12px">Entra con l'email e la password della <b>sincronizzazione di Netto</b>. Servono per due cose: leggere da Netto Pro incassi e spese della P.IVA (solo lettura) e avere gli stessi dati su iPhone e PC. Senza accesso il gestionale funziona lo stesso, con i dati solo su questo dispositivo.</p>
+        : `${
+            codeStep
+              ? ''
+              : `<div class="seg" role="tablist" style="margin-bottom:12px"><button type="button" data-auth="login" class="${authMode === 'login' ? 'on' : ''}" role="tab" aria-selected="${authMode === 'login'}">Accedi</button><button type="button" data-auth="signup" class="${authMode === 'signup' ? 'on' : ''}" role="tab" aria-selected="${authMode === 'signup'}">Crea account</button></div>`
+          }
+           ${
+             sentTo && authMode === 'login' && !codeStep
+               ? `<div class="note-box" style="margin:0 0 12px">Ti ho mandato un'email a <b>${esc(sentTo)}</b>. Apri il link di conferma, poi torna qui e accedi con email e password.</div>`
+               : ''
+           }
+           <p class="muted" style="margin:0 0 12px">${
+             authMode === 'signup'
+               ? "Crea un account per avere gli stessi dati su iPhone e PC. È lo stesso tipo di account di Netto: funziona anche lì. Se hai già l'account di Netto non serve crearne un altro, usa <b>Accedi</b>."
+               : "Entra con l'email e la password di <b>Netto</b> (le stesse della sincronizzazione). Servono per leggere da Netto Pro incassi e spese della P.IVA, in sola lettura, e per avere gli stessi dati su iPhone e PC. Senza accesso il gestionale funziona lo stesso, con i dati solo su questo dispositivo."
+           }</p>
            <form class="fgrid" data-login>${
              codeStep
                ? ui.fText('code', 'Codice a due fattori (app di autenticazione)', '', { im: 'numeric', af: true, full: true })
-               : `${ui.fText('email', 'Email', '', { type: 'email', req: true })}<label class="field"><span>Password</span><input class="ctl" name="pw" type="password" autocomplete="current-password" required></label>`
-           }<div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn primary">${codeStep ? 'Verifica codice' : 'Accedi'}</button><span class="small faint">La password non lascia il dispositivo: si usa per cifrare, come in Netto.</span></div></form>
+               : authMode === 'signup'
+                 ? `${ui.fText('email', 'Email', sentTo || '', { type: 'email', req: true, full: true })}<label class="field"><span>Password</span><input class="ctl" name="pw" type="password" autocomplete="new-password" minlength="8" required><small>Almeno 8 caratteri</small></label><label class="field"><span>Ripeti la password</span><input class="ctl" name="pw2" type="password" autocomplete="new-password" minlength="8" required></label>`
+                 : `${ui.fText('email', 'Email', sentTo || '', { type: 'email', req: true })}<label class="field"><span>Password</span><input class="ctl" name="pw" type="password" autocomplete="current-password" required></label>`
+           }<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary">${codeStep ? 'Verifica codice' : authMode === 'signup' ? 'Crea account' : 'Accedi'}</button><span class="small faint">${authMode === 'signup' && !codeStep ? 'La password serve anche a cifrare i dati: se la dimentichi, i dati sincronizzati non si possono più leggere.' : 'La password non lascia il dispositivo: si usa per cifrare, come in Netto.'}</span></div></form>
            ${s.phase === 'error' && s.error ? `<p class="small late-t">${esc(s.error)}</p>` : ''}`
     }
   </section>
@@ -126,9 +144,24 @@ function bind(root, ctx) {
       if (codeStep) {
         await S.verifyCode(login.code.value);
         codeStep = false;
+      } else if (authMode === 'signup') {
+        const r = await S.signup(login.email.value, login.pw.value, login.pw2.value);
+        if (r.checkEmail) {
+          sentTo = r.email;
+          authMode = 'login';
+          ctx.rerender();
+          ui.toast('Account creato: conferma l\'email');
+          return;
+        }
+        sentTo = '';
+        authMode = 'login';
+        ctx.rerender();
+        ui.toast('Account creato e collegato');
+        return;
       } else {
         const r = await S.login(login.email.value, login.pw.value);
         if (r.needsCode) codeStep = true;
+        else sentTo = '';
       }
       ctx.rerender();
       if (!codeStep) ui.toast('Accesso effettuato');
@@ -137,6 +170,7 @@ function bind(root, ctx) {
       btn.disabled = false;
     }
   });
+  root.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => ((authMode = b.dataset.auth), ctx.rerender())));
   act('syncnow', () => S.syncNow().then(() => ui.toast(S.getStatus().error || 'Sincronizzato')));
   root.querySelector('[data-cloud]')?.addEventListener('change', (e) => {
     S.setCloud(e.target.checked);

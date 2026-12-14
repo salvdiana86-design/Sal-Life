@@ -19,7 +19,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -300,6 +300,8 @@ function draw() {
 let lastRoute = null;
 
 function onHash() {
+  const am = authReturn();
+  if (am) setTimeout(() => ui.toast(am), 300);
   const [r, s] = (location.hash.slice(1) || 'dashboard').split('/');
   const n = NAV.find((x) => x.id === r && x.view);
   route = n ? r : 'dashboard';
@@ -364,7 +366,19 @@ function keys(e) {
 }
 
 // ---------- Avvio ----------
+// Il link di conferma dell'account riporta qui con i dati di accesso nell'indirizzo:
+// li tolgo (l'accesso vero avviene con email e password, che servono anche a cifrare)
+function authReturn() {
+  const h = location.hash.slice(1);
+  if (!/(^|&)(access_token|error_description|error_code)=/.test(h)) return '';
+  const p = new URLSearchParams(h);
+  history.replaceState(null, '', location.pathname + location.search + '#impostazioni');
+  if (p.get('error_description')) return /expired|invalid/i.test(p.get('error_description')) ? 'Il link di conferma è scaduto: crea di nuovo l\'account o accedi se l\'avevi già confermato' : p.get('error_description').replace(/\+/g, ' ');
+  return 'Email confermata. Ora accedi con email e password.';
+}
+
 async function boot() {
+  const authMsg = authReturn();
   await store.init();
   shell();
   ui.initTips();
@@ -394,6 +408,7 @@ async function boot() {
   addEventListener('pagehide', () => store.flush());
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && store.flush());
   onHash();
+  if (authMsg) setTimeout(() => ui.toast(authMsg), 300);
   await S.start();
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

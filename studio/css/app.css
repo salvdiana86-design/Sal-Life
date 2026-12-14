@@ -347,3 +347,5 @@ table.tbl{width:100%;border-collapse:collapse}
   .ttbl td.c-title{min-width:0}.ttbl .c-proj .atag{max-width:58vw}
 }
 @media print{.side,.top,.tabbar{display:none}.app{display:block}}
+
+.note-box{padding:10px 12px;border-radius:10px;background:var(--fill);border:1px solid var(--line);font-size:13px;line-height:1.45}
