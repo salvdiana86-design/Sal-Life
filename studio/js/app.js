@@ -18,7 +18,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -106,6 +106,7 @@ function shell() {
         <button class="btn icon ghost" id="search" aria-label="Cerca (Ctrl K)" data-tip="Cerca ovunque\nCtrl K">${ui.icon('search')}</button>
         <button class="btn primary desk" id="new">${ui.icon('plus')}Nuovo</button>
       </header>
+      <div id="install-banner"></div>
       <div id="demo-banner"></div>
       <main class="content" id="content" tabindex="-1"></main>
     </div>
@@ -203,6 +204,36 @@ function timerHtml() {
   }, 1000);
 }
 
+// ---------- Installazione come app ----------
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installHtml() {
+  if (standalone() || pref('install-off', '') === '1') return '';
+  if (installEvt)
+    return `<div class="content" style="padding-bottom:0"><div class="banner info" style="margin:6px 0 0">${ui.icon('download')}<span>Installa <b>${esc(U.APP_NAME)}</b> come app: icona, finestra sua e funziona anche offline.</span><span style="flex:1"></span><button class="btn sm primary" id="do-install">Installa</button><button class="btn sm ghost" id="no-install" aria-label="Non ora">${ui.icon('x')}</button></div></div>`;
+  if (isIOS())
+    return `<div class="content" style="padding-bottom:0"><div class="banner info" style="margin:6px 0 0">${ui.icon('download')}<span>Per installarla sull'iPhone: tocca <b>Condividi</b> in Safari e poi <b>“Aggiungi alla schermata Home”</b>. Se non vedi l'opzione, apri questa pagina direttamente in Safari.</span><button class="btn sm ghost" id="no-install" aria-label="Chiudi">${ui.icon('x')}</button></div></div>`;
+  return '';
+}
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvt = e;
+  render();
+});
+addEventListener('appinstalled', () => {
+  installEvt = null;
+  render();
+});
+export async function promptInstall() {
+  if (!installEvt) return false;
+  installEvt.prompt();
+  await installEvt.userChoice.catch(() => null);
+  installEvt = null;
+  render();
+  return true;
+}
+
 // ---------- Disegno ----------
 let raf = null;
 function render() {
@@ -229,6 +260,12 @@ function draw() {
   document.getElementById('sync').innerHTML = syncHtml();
   document.querySelectorAll('.tabbar [data-tab]').forEach((a) => a.classList.toggle('on', a.dataset.tab === route));
   document.getElementById('demo-banner').innerHTML = D.hasDemo() ? `<div class="content" style="padding-bottom:0"><div class="banner info" style="margin:6px 0 0">${ui.icon('alert')}<span>Stai guardando anche <b>dati di esempio</b> (nomi e importi inventati).</span><span style="flex:1"></span><button class="btn sm" id="nodemo">Rimuovili</button></div></div>` : '';
+  document.getElementById('install-banner').innerHTML = installHtml();
+  document.getElementById('do-install')?.addEventListener('click', promptInstall);
+  document.getElementById('no-install')?.addEventListener('click', () => {
+    setPref('install-off', '1');
+    render();
+  });
   document.getElementById('nodemo')?.addEventListener('click', () => {
     D.removeDemo();
     ui.toast('Dati di esempio rimossi');

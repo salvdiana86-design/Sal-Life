@@ -103,7 +103,7 @@ export function render(root, ctx) {
   </section>
 
   <section class="card"><h3>Installa come app</h3>
-    <p class="small muted" style="margin:0">iPhone: apri in Safari → Condividi → “Aggiungi alla schermata Home”. PC Windows: in Chrome o Edge, icona di installazione nella barra degli indirizzi. Funziona anche senza connessione; si sincronizza quando torna la rete.</p>
+    <p class="small muted" style="margin:0">iPhone: apri il link <b>direttamente in Safari</b> (non dentro altre app, che non hanno l'opzione) → Condividi → “Aggiungi alla schermata Home”. PC Windows: in Chrome o Edge, icona di installazione nella barra degli indirizzi. Funziona anche senza connessione; si sincronizza quando torna la rete.</p>
     <p class="small faint" style="margin:8px 0 0">${esc(U.APP_NAME)} · versione ${esc(ctx.version)}</p>
   </section></div>`;
   bind(root, ctx);
