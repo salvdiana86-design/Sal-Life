@@ -15,7 +15,7 @@ import * as Eco from './views/economia.js';
 import * as Tem from './views/tempo.js';
 import * as Imp from './views/impostazioni.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [

@@ -119,8 +119,8 @@ export function render(root, ctx) {
     ])}${pf.total > fc.total ? `<p class="small muted" style="margin:8px 0 0">Altri ${fmtEur0(pf.total - fc.total)} di compensi concordati non hanno ancora una data: aggiungi entrate previste ai progetti.</p>` : ''}</div>
   </div>
   <div class="grid g3">
-    <div class="card"><h3>Fatturato per area<span class="grow"></span><small>${esc(pLabel)}</small></h3>${Ch.areaSplit(byArea(ledger, range, 'fattura'), fmtEur0, st.settings.split)}</div>
-    <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
+    <div class="card"><h3>Fatturato per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(byArea(ledger, range, 'fattura'), fmtEur0, st.settings.split)}</div>
+    <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
     <div class="card"><h3>Redditività dei progetti<span class="grow"></span><small>€ per ora</small></h3>${profit(st, stats, area)}</div>
   </div></div>`;
 
@@ -162,6 +162,7 @@ export function render(root, ctx) {
     }
   });
   bindTasks(root);
+  root.querySelectorAll('[data-targets]').forEach((b) => b.addEventListener('click', () => F.openTargets()));
   G.ensureRange(t, t);
 }
 

@@ -52,7 +52,7 @@ export function render(root, ctx) {
   </div>
   <div class="grid g32" style="margin-bottom:14px">
     <div class="card"><h3>Settimana<span class="grow"></span><button class="btn sm icon ghost" data-nav="-7" aria-label="Settimana precedente">${ui.icon('left')}</button><small>${U.fmtDateShort(wdays[0])} – ${U.fmtDateShort(wdays[6])}</small><button class="btn sm icon ghost" data-nav="7" aria-label="Settimana successiva">${ui.icon('right')}</button></h3>${weekBars(st, wdays, area)}</div>
-    <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pl)}</small></h3>${Ch.areaSplit(pStats.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
+    <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pl)}</small><button class="btn sm ghost" data-targets>Obiettivi</button></h3>${Ch.areaSplit(pStats.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
   </div>
   <div class="grid g2" style="margin-bottom:14px">
     <div class="card"><h3>Ore previste ed effettive<span class="grow"></span><small>progetti aperti</small></h3>${planVsActual(st, stats, area)}</div>
@@ -88,6 +88,7 @@ export function render(root, ctx) {
     })
   );
   root.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => ctx.openProject(el.dataset.open, 'tempo')));
+  root.querySelectorAll('[data-targets]').forEach((b) => b.addEventListener('click', () => F.openTargets()));
 }
 
 function weekBars(st, days, area) {

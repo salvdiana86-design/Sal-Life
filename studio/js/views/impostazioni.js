@@ -6,6 +6,7 @@ import * as S from '../sync.js';
 import * as G from '../gcal.js';
 import * as IO from '../io.js';
 import * as D from '../demo.js';
+import * as F from '../forms.js';
 
 const { esc, AREAS, AREA_IDS } = U;
 let codeStep = false;
@@ -82,10 +83,9 @@ export function render(root, ctx) {
     <p class="small faint" style="margin:10px 0 0">Da Notion: menu ••• del database → Esporta → CSV. Per riportare le attività in Notion: ••• → Unisci con CSV. Ogni scheda progetto ha anche “Copia scheda per Notion”. Nei collegamenti del progetto puoi incollare link a pagine Notion.</p>
   </section>
 
-  <section class="card"><h3>${ui.icon('flag')} Obiettivi di base</h3>
-    <form class="fgrid" data-goals>${ui.fNum('weeklyHours', 'Ore di lavoro a settimana', st.settings.weeklyHours)}${ui.fEur('targetNet', 'Obiettivo netto mensile', st.settings.targetNet)}
-      ${AREA_IDS.map((a) => ui.fNum('split_' + a, `Quota ${AREAS[a].name} (%)`, st.settings.split[a])).join('')}</form>
-    <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:8px 0 0">Le quote sommano a ${splitSum}%. Servono come riferimento nei grafici per area; la sezione Obiettivi completa arriva con la Fase 2.</p>
+  <section class="card"><h3>${ui.icon('flag')} Obiettivi per area<span class="grow"></span><button class="btn sm primary" data-act="targets">Modifica</button></h3>
+    <div class="mstats" style="margin-bottom:8px">${AREA_IDS.map((a) => `<div class="mstat"><span><i class="dot ${a}"></i> ${esc(AREAS[a].name)}</span><b>${U.fmtNum(st.settings.split[a])}%</b><small>${U.fmtEur0(((Number(st.settings.targetNet) || 0) * (Number(st.settings.split[a]) || 0)) / 100)} al mese</small></div>`).join('')}</div>
+    <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. La sezione Obiettivi e strategia completa arriva con la Fase 2.</p>
   </section>
 
   <section class="card"><h3>${ui.icon('settings')} Categorie di spesa</h3>
@@ -239,11 +239,7 @@ function bind(root, ctx) {
   act('nt', () => IO.downloadText(IO.notionTasksCSV(), `Attivita per Notion ${U.today()}.csv`));
   act('np', () => IO.downloadText(IO.notionProjectsCSV(), `Progetti per Notion ${U.today()}.csv`));
   // Obiettivi
-  ui.autosave(root.querySelector('[data-goals]'), (v) => {
-    const split = {};
-    for (const a of AREA_IDS) split[a] = Number(v['split_' + a]) || 0;
-    store.setSettings({ weeklyHours: Number(v.weeklyHours) || 40, targetNet: Number(v.targetNet) || 0, split });
-  });
+  act('targets', () => F.openTargets());
   ui.autosave(root.querySelector('[data-cats]'), (v) => {
     const cats = v.cats
       .split('\n')

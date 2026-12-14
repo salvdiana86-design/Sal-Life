@@ -303,6 +303,45 @@ export function openNettoItem(nid) {
   });
 }
 
+// ---------- Obiettivi: reddito mensile e quote per area ----------
+export function openTargets() {
+  const s = store.settings();
+  const row = (a) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) 96px 120px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)">
+      <span class="atag" style="font-size:14px;color:var(--ink)"><i class="dot ${a}"></i>${esc(AREAS[a].name)}</span>
+      <label style="display:flex;align-items:center;gap:4px"><input class="ctl num" name="split_${a}" data-t="num" inputmode="decimal" value="${esc(s.split?.[a] ?? 0)}" aria-label="Quota ${esc(AREAS[a].name)} in percentuale" style="text-align:right"><span class="muted">%</span></label>
+      <span class="num muted" data-eur="${a}" style="text-align:right"></span></div>`;
+  ui.modal({
+    title: 'Obiettivi per area',
+    ok: 'Salva obiettivi',
+    body: `<div class="fgrid" style="margin-bottom:12px">${ui.fEur('targetNet', 'Obiettivo netto mensile', s.targetNet, { hint: 'Il reddito personale che vuoi raggiungere' })}${ui.fNum('weeklyHours', 'Ore di lavoro a settimana', s.weeklyHours)}</div>
+      <div class="small muted" style="margin-bottom:4px">Quota di ogni area sull'obiettivo</div>
+      ${U.AREA_IDS.map(row).join('')}
+      <p data-sum class="small" style="margin:10px 0 0"></p>
+      <p class="small faint" style="margin:6px 0 0">Sono obiettivi strategici, non entrate attuali: compaiono come tacca nei grafici per area.</p>`,
+    onOpen: (m) => {
+      const upd = () => {
+        const v = ui.readForm(m);
+        const tot = U.AREA_IDS.reduce((a, k) => a + (Number(v['split_' + k]) || 0), 0);
+        for (const a of U.AREA_IDS) m.querySelector(`[data-eur="${a}"]`).textContent = `${U.fmtEur0(((Number(v.targetNet) || 0) * (Number(v['split_' + a]) || 0)) / 100)}/mese`;
+        const p = m.querySelector('[data-sum]');
+        p.textContent = tot === 100 ? 'Totale 100% ✓' : `Totale ${U.fmtNum(tot)}%: deve fare 100% (${tot > 100 ? 'togli' : 'aggiungi'} ${U.fmtNum(Math.abs(100 - tot))}%)`;
+        p.className = 'small ' + (tot === 100 ? 'muted' : 'late-t');
+      };
+      m.addEventListener('input', upd);
+      upd();
+    },
+    onOk: (f) => {
+      const v = ui.readForm(f);
+      const split = {};
+      for (const a of U.AREA_IDS) split[a] = Number(v['split_' + a]) || 0;
+      const tot = U.AREA_IDS.reduce((x, a) => x + split[a], 0);
+      if (Math.abs(tot - 100) > 0.01) throw new Error(`Le quote fanno ${U.fmtNum(tot)}%: devono fare 100%`);
+      store.setSettings({ split, targetNet: Number(v.targetNet) || 0, weeklyHours: Number(v.weeklyHours) || 40 });
+      ui.toast('Obiettivi aggiornati');
+    },
+  });
+}
+
 // ---------- Menu "+ Nuovo" ----------
 export function newMenu(anchor, openProjectNew) {
   ui.popMenu(anchor, [
