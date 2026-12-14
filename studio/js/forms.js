@@ -83,12 +83,22 @@ function fasiOf(pid) {
   for (const t of store.list('tasks')) if (t.fase && (!pid || t.project === pid)) s.add(t.fase);
   return [...s];
 }
+// Nomi di clienti già usati (progetti, contatti, attività, movimenti), per i suggerimenti
+export function clientNames() {
+  const all = [...store.list('projects').map((p) => p.client), ...store.list('contacts').map((c) => c.name), ...store.list('tasks').map((t) => t.client), ...store.list('moves').map((m) => m.client)];
+  const seen = new Map();
+  for (const c of all) if (c && !seen.has(U.norm(c))) seen.set(U.norm(c), c.trim());
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'it'));
+}
+
 export function openTask(id, defaults = {}) {
   const t = id ? store.get('tasks', id) : { status: 'da_fare', prio: 'media', due: '', ...defaults };
   if (!t) return;
   const body = `<div class="fgrid">
     ${ui.fText('title', 'Attività', t.title, { full: true, req: true, af: !id, ph: 'Cosa devi fare' })}
+    ${ui.fTextarea('notes', 'Note', t.notes, { rows: 2, ph: 'Prossima azione, dettagli…' })}
     ${ui.fProject('project', 'Progetto', t.project)}
+    ${ui.fText('client', 'Cliente', t.client, { list: 'tcli-list', ph: store.get('projects', t.project)?.client || 'Facoltativo', hint: 'Se lo lasci vuoto vale quello del progetto' })}
     ${ui.fText('fase', 'Fase', t.fase, { list: 'fasi-list', ph: 'Es. Progetto definitivo' })}
     ${ui.fDate('due', 'Scadenza', t.due)}
     ${ui.fText('time', 'Ora (facoltativa)', t.time, { type: 'time' })}
@@ -98,8 +108,7 @@ export function openTask(id, defaults = {}) {
     ${ui.fSelect('rec', 'Ripetizione', t.rec || '', U.RECURRENCE.map((p) => [p.id, p.name]))}
     ${ui.fArea('area', 'Area (se senza progetto)', t.area)}
     ${id ? `<div class="field"><span>Tempo effettivo</span><div class="num" style="padding:7px 0">${fmtMin(calc.taskTime(store.state())[id] || 0)}</div></div>` : ''}
-    ${ui.fTextarea('notes', 'Note', t.notes, { rows: 3 })}
-  </div><datalist id="fasi-list">${fasiOf(t.project).map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
+  </div><datalist id="fasi-list">${fasiOf(t.project).map((f) => `<option value="${esc(f)}">`).join('')}</datalist><datalist id="tcli-list">${clientNames().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
   ${id ? `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="timer">${ui.icon('play')}Avvia timer</button><button type="button" class="btn sm" data-act="time">${ui.icon('clock')}Registra ore</button><span style="flex:1"></span><button type="button" class="btn sm danger" data-act="del">${ui.icon('trash')}Elimina</button></div>` : ''}`;
   ui.modal({
     title: id ? 'Attività' : 'Nuova attività',
@@ -164,7 +173,7 @@ export function openMove(id, type, defaults = {}) {
     [U.SPESE_GENERALI, 'Spese generali (tasse e Inarcassa)'],
   ];
   const curCat = U.FISCAL_CATS.includes(m0.cat) ? U.SPESE_GENERALI : U.SPESE_VARIE;
-  const clients = [...new Set([...store.list('projects').map((p) => p.client), ...store.list('moves').map((m) => m.client)].filter(Boolean))];
+  const clients = clientNames();
   let fields = '';
   if (tp === 'fattura')
     fields = `${ui.fDate('date', 'Data emissione', m0.date, { req: true })}${ui.fText('number', 'Numero', m0.number, { ph: 'Es. 12/2026' })}

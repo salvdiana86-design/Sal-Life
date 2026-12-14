@@ -8,6 +8,7 @@ import * as G from './gcal.js';
 import * as F from './forms.js';
 import * as D from './demo.js';
 import * as Ch from './charts.js';
+import { migrateTaskClients } from './io.js';
 import * as Dash from './views/dashboard.js';
 import * as Prog from './views/progetti.js';
 import * as Att from './views/attivita.js';
@@ -18,7 +19,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -319,7 +320,7 @@ function openSearch() {
     if (q.length < 2) return (out.innerHTML = '<p class="small faint" style="margin:10px">Scrivi almeno due lettere.</p>');
     const c = ctx();
     const P = Object.values(c.st.projects).filter((p) => U.norm(`${p.name} ${p.client} ${p.place} ${p.desc} ${p.protocollo}`).includes(q)).slice(0, 8);
-    const T = Object.values(c.st.tasks).filter((t) => U.norm(`${t.title} ${t.notes} ${t.fase}`).includes(q)).slice(0, 8);
+    const T = Object.values(c.st.tasks).filter((t) => U.norm(`${t.title} ${t.notes} ${t.fase} ${t.client || ''}`).includes(q)).slice(0, 8);
     const M = c.ledger.filter((e) => !e.derived && U.norm(`${e.label} ${e.client} ${e.number}`).includes(q)).slice(0, 8);
     const C = Object.values(c.st.contacts).filter((x) => U.norm(`${x.name} ${x.ref} ${x.email} ${x.geo}`).includes(q)).slice(0, 6);
     const O = Object.values(c.st.opps).filter((x) => U.norm(`${x.name} ${x.ente} ${x.notes}`).includes(q)).slice(0, 6);
@@ -369,7 +370,11 @@ async function boot() {
   ui.initTips();
   Prog.setCtxGetter(() => buildCtx());
   F.setContext(() => ctx());
-  store.onChange(() => render());
+  migrateTaskClients();
+  store.onChange((ev) => {
+    if (ev?.source && ev.source !== 'local') setTimeout(migrateTaskClients, 0);
+    render();
+  });
   S.onStatus(() => (document.getElementById('sync').innerHTML = syncHtml()));
   S.onNetto(() => render());
   G.onChange(() => render());

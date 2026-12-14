@@ -44,6 +44,7 @@ export const TABLES = {
       ['Attività', 'title'],
       ['Progetto', (t) => pname(t.project)],
       ['Fase', 'fase'],
+      ['Cliente', (t) => t.client || store.get('projects', t.project)?.client || ''],
       ['Area', (t) => A2N[t.area || store.get('projects', t.project)?.area] || ''],
       ['Scadenza', 'due'],
       ['Ora', 'time'],
@@ -255,7 +256,7 @@ export function notionTasksCSV() {
   const st = store.state();
   const rows = Object.values(st.tasks).map((t) => {
     const p = st.projects[t.project];
-    return [t.title, A2N[p?.area || t.area] || '', p?.client || '', N_STATUS[t.status] || 'Da pianificare', t.due ? t.due + (t.time ? ' ' + t.time : '') : '', U.statusName(U.PRIORITIES, t.prio || 'media'), [p ? p.name : '', t.notes].filter(Boolean).join(' – '), t.est ? U.round2(t.est / 60) : ''];
+    return [t.title, A2N[p?.area || t.area] || '', t.client || p?.client || '', N_STATUS[t.status] || 'Da pianificare', t.due ? t.due + (t.time ? ' ' + t.time : '') : '', U.statusName(U.PRIORITIES, t.prio || 'media'), [p ? p.name : '', t.notes].filter(Boolean).join(' – '), t.est ? U.round2(t.est / 60) : ''];
   });
   return toCSV(['Attività', 'Azienda', 'Cliente', 'Stato', 'Scadenza', 'Priorità', 'Prossima azione', 'ORE di lavoro'], rows);
 }
@@ -378,7 +379,8 @@ export function importCSV(kind, text) {
         status: st,
         done: st === 'fatto' ? d.date || U.today() : '',
         est: h ? Math.round(h * 60) : 0,
-        notes: [get(r, c.next), !p && client ? 'Cliente: ' + client : ''].filter(Boolean).join('\n'),
+        client,
+        notes: get(r, c.next),
         rec: '',
       });
       existing.add(key);
@@ -432,4 +434,18 @@ export function importCSV(kind, text) {
     }
   }
   return { n, skipped };
+}
+
+// Le attività importate prima della 1.3.1 avevano il cliente scritto nelle note ("Cliente: …"):
+// lo sposto nel campo Cliente. Non tocca nulla se non trova quella riga.
+export function migrateTaskClients() {
+  let n = 0;
+  for (const t of store.list('tasks')) {
+    if (t.client || !t.notes) continue;
+    const m = /(?:^|\n)Cliente: ([^\n]+?)\s*$/.exec(t.notes);
+    if (!m) continue;
+    store.patch('tasks', t.id, { client: m[1].trim(), notes: t.notes.slice(0, m.index).trim() });
+    n++;
+  }
+  return n;
 }

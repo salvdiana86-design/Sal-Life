@@ -14,9 +14,10 @@ function row(t, st, tt, opt = {}) {
   const p = st.projects[t.project];
   const late = t.status !== 'fatto' && t.due && t.due < today();
   const area = p?.area || t.area;
+  const cli = t.client && U.norm(t.client) !== U.norm(p?.client || '') ? t.client : '';
   return `<div class="task ${t.status === 'fatto' ? 'done' : ''}"><button class="tick" data-tick="${t.id}" aria-label="${t.status === 'fatto' ? 'Riapri' : 'Completa'}: ${esc(t.title)}">${t.status === 'fatto' ? '<svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px;color:var(--panel)"><path d="M5 12l5 5L20 7"/></svg>' : ''}</button>
     <div class="tt" data-task="${t.id}"><span>${t.prio === 'alta' ? '<i class="prio alta" title="Priorità alta"></i> ' : ''}${esc(t.title)}</span>
-    <span class="meta">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}${t.fase ? ' · ' + esc(t.fase) : ''}</span>` : area ? ui.areaTag(area) : ''}${t.due && !opt.noDate ? `<span class="${late ? 'late-t' : ''}">${late ? 'scaduta ' : ''}${esc(U.relDay(t.due))}</span>` : ''}${t.time ? `<span>${esc(t.time)}</span>` : ''}${t.rec ? '<span title="Si ripete">↻</span>' : ''}${tt[t.id] ? `<span>${fmtMin(tt[t.id])}${t.est ? ' / ' + fmtMin(t.est) : ''}</span>` : t.est ? `<span>stima ${fmtMin(t.est)}</span>` : ''}</span></div>
+    <span class="meta">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}${t.fase ? ' · ' + esc(t.fase) : ''}</span>` : area ? ui.areaTag(area) : ''}${cli ? `<span>${esc(cli)}</span>` : ''}${t.due && !opt.noDate ? `<span class="${late ? 'late-t' : ''}">${late ? 'scaduta ' : ''}${esc(U.relDay(t.due))}</span>` : ''}${t.time ? `<span>${esc(t.time)}</span>` : ''}${t.rec ? '<span title="Si ripete">↻</span>' : ''}${tt[t.id] ? `<span>${fmtMin(tt[t.id])}${t.est ? ' / ' + fmtMin(t.est) : ''}</span>` : t.est ? `<span>stima ${fmtMin(t.est)}</span>` : ''}</span></div>
     <div class="side-m">${late && !opt.noMove ? `<button class="btn sm ghost" data-move="${t.id}" data-tip="Sposta a oggi">Oggi</button>` : ''}<button class="btn sm icon ghost" data-play="${t.id}" aria-label="Avvia timer">${ui.icon('play')}</button></div></div>`;
 }
 const gRow = (e) =>
@@ -114,11 +115,13 @@ function all(tasks, st, tt) {
   if (V.prio) list = list.filter((t) => (t.prio || 'media') === V.prio);
   if (V.q) {
     const q = U.norm(V.q);
-    list = list.filter((t) => U.norm(`${t.title} ${t.notes} ${st.projects[t.project]?.name || ''} ${t.fase}`).includes(q));
+    list = list.filter((t) => U.norm(`${t.title} ${t.notes} ${st.projects[t.project]?.name || ''} ${t.fase} ${calc.taskClient(t, st)}`).includes(q));
   }
   const g = {
     title: (t) => t.title.toLowerCase(),
-    project: (t) => st.projects[t.project]?.name || '',
+    project: (t) => (st.projects[t.project]?.name || AREAS[t.area]?.name || '').toLowerCase(),
+    client: (t) => calc.taskClient(t, st).toLowerCase(),
+    notes: (t) => (t.notes || '').trim().toLowerCase(),
     due: (t) => t.due || '9999',
     prio: (t) => prioN(t),
     status: (t) => U.TASK_STATUS.findIndex((s) => s.id === t.status),
@@ -136,11 +139,13 @@ function all(tasks, st, tt) {
     <div class="search" style="width:220px">${ui.icon('search')}<input class="ctl" placeholder="Cerca" value="${esc(V.q)}" data-fq></div></div>
     ${
       rows.length
-        ? `<div class="tbl-wrap"><table class="tbl stack-t"><thead><tr>${ui.th('Attività', 'title', V.sort)}${ui.th('Progetto', 'project', V.sort)}${ui.th('Scadenza', 'due', V.sort)}${ui.th('Priorità', 'prio', V.sort)}${ui.th('Stato', 'status', V.sort)}${ui.th('Tempo', 'time', V.sort, 'n')}</tr></thead><tbody>${rows
+        ? `<div class="tbl-wrap"><table class="tbl stack-t ttbl"><thead><tr>${ui.th('Progetto', 'project', V.sort)}${ui.th('Attività', 'title', V.sort)}${ui.th('Note', 'notes', V.sort)}${ui.th('Cliente', 'client', V.sort)}${ui.th('Scadenza', 'due', V.sort)}${ui.th('Priorità', 'prio', V.sort)}${ui.th('Stato', 'status', V.sort)}${ui.th('Tempo', 'time', V.sort, 'n')}</tr></thead><tbody>${rows
             .map((t) => {
               const p = st.projects[t.project];
               const late = t.status !== 'fatto' && t.due && t.due < today();
-              return `<tr data-open-task="${t.id}" data-open><td><div class="t-main">${esc(t.title)}</div>${t.fase ? `<div class="t-sub">${esc(t.fase)}</div>` : ''}</td><td>${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : ui.areaTag(t.area)}</td><td class="${late ? 'late-t' : ''}">${t.due ? U.fmtDateShort(t.due) + (t.time ? ' ' + esc(t.time) : '') : '<span class="faint">—</span>'}</td><td class="mhide"><span class="pill ${t.prio === 'alta' ? 'alta' : ''}">${esc(U.statusName(U.PRIORITIES, t.prio || 'media'))}</span></td><td class="mhide">${esc(U.statusName(U.TASK_STATUS, t.status))}</td><td class="n mhide">${tt[t.id] ? fmtMin(tt[t.id]) : ''}${t.est ? `<span class="faint"> / ${fmtMin(t.est)}</span>` : ''}</td></tr>`;
+              const cli = calc.taskClient(t, st);
+              const note = (t.notes || '').trim();
+              return `<tr data-open-task="${t.id}" data-open class="${t.status === 'fatto' ? 'is-done' : ''}"><td class="c-proj">${p ? `<span class="atag" title="${esc(p.name)}"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : t.area ? ui.areaTag(t.area) : '<span class="faint">—</span>'}${t.fase ? `<div class="t-sub">${esc(t.fase)}</div>` : ''}</td><td class="c-title"><div class="t-main">${esc(t.title)}</div></td><td class="c-note">${note ? `<div class="t-note" title="${esc(note)}">${esc(note)}</div>` : '<span class="faint mhide">—</span>'}</td><td class="c-cli">${cli ? `<span title="${esc(cli)}">${esc(cli)}</span>` : '<span class="faint mhide">—</span>'}</td><td class="c-due ${late ? 'late-t' : ''}">${t.due ? U.fmtDateShort(t.due) + (t.time ? ' ' + esc(t.time) : '') : '<span class="faint">—</span>'}</td><td class="c-nw mhide"><span class="pill ${t.prio === 'alta' ? 'alta' : ''}">${esc(U.statusName(U.PRIORITIES, t.prio || 'media'))}</span></td><td class="c-nw mhide">${esc(U.statusName(U.TASK_STATUS, t.status))}</td><td class="n mhide">${tt[t.id] ? fmtMin(tt[t.id]) : ''}${t.est ? `<span class="faint"> / ${fmtMin(t.est)}</span>` : ''}</td></tr>`;
             })
             .join('')}</tbody></table></div>`
         : '<div class="card empty">Nessuna attività con questi filtri.</div>'

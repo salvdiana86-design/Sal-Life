@@ -533,3 +533,6 @@ export function areaShares(values) {
   for (const k of AREA_IDS) out[k] = tot ? ((values[k] || 0) / tot) * 100 : 0;
   return out;
 }
+
+// Cliente di un'attività: il suo, altrimenti quello del progetto
+export const taskClient = (t, st) => t.client || st.projects[t.project]?.client || '';
