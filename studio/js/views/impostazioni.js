@@ -56,18 +56,18 @@ export function render(root, ctx) {
   </section>
 
   <section class="card"><h3>${ui.icon('calendar')} Google Calendar</h3>
-    <p class="muted" style="margin:0 0 10px">Legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“Studio – Gestionale”</b>. Il calendario principale non viene mai modificato.</p>
+    <p class="muted" style="margin:0 0 10px">Legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“${esc(U.APP_NAME)}”</b>. Il calendario principale non viene mai modificato.</p>
     <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
-      ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario Studio', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
+      ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario dedicato', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
       G.connected()
-        ? `<span class="pill ok">Collegato</span><button class="btn" data-act="gpush">${ui.icon('refresh')}Aggiorna il calendario Studio</button><button class="btn" data-act="gcals">Scegli i calendari da leggere</button><button class="btn ghost" data-act="gdisc">Scollega</button>`
+        ? `<span class="pill ok">Collegato</span><button class="btn" data-act="gpush">${ui.icon('refresh')}Aggiorna il calendario dedicato</button><button class="btn" data-act="gcals">Scegli i calendari da leggere</button><button class="btn ghost" data-act="gdisc">Scollega</button>`
         : `<button class="btn primary" data-act="gconn" ${g.clientId ? '' : 'disabled'}>Collega Google Calendar</button>`
     }</div>
-    ${G.error() ? `<p class="small late-t">${esc(G.error())}</p>` : ''}${g.lastPush ? `<p class="small faint">Ultimo aggiornamento del calendario Studio: ${U.fmtDate(g.lastPush.slice(0, 10))} ${g.lastPush.slice(11, 16)}</p>` : ''}
+    ${G.error() ? `<p class="small late-t">${esc(G.error())}</p>` : ''}${g.lastPush ? `<p class="small faint">Ultimo aggiornamento del calendario dedicato: ${U.fmtDate(g.lastPush.slice(0, 10))} ${g.lastPush.slice(11, 16)}</p>` : ''}
     <details style="margin-top:10px"><summary class="small" style="cursor:pointer">Come creare l'ID client (una volta, gratis, circa 10 minuti)</summary>
       <ol class="small muted" style="padding-left:18px;line-height:1.7">
-        <li>Vai su <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Studio gestionale”).</li>
+        <li>Vai su <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Regia Pro”).</li>
         <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b>.</li>
         <li>In <i>Schermata consenso OAuth</i> scegli “Esterno”, inserisci nome e la tua email; in <i>Utenti di test</i> aggiungi la tua email Google.</li>
         <li>In <i>Credenziali → Crea credenziali → ID client OAuth</i> scegli “Applicazione web” e in <i>Origini JavaScript autorizzate</i> inserisci <code>${esc(location.origin)}</code>.</li>
@@ -104,7 +104,7 @@ export function render(root, ctx) {
 
   <section class="card"><h3>Installa come app</h3>
     <p class="small muted" style="margin:0">iPhone: apri in Safari → Condividi → “Aggiungi alla schermata Home”. PC Windows: in Chrome o Edge, icona di installazione nella barra degli indirizzi. Funziona anche senza connessione; si sincronizza quando torna la rete.</p>
-    <p class="small faint" style="margin:8px 0 0">Studio · versione ${esc(ctx.version)}</p>
+    <p class="small faint" style="margin:8px 0 0">${esc(U.APP_NAME)} · versione ${esc(ctx.version)}</p>
   </section></div>`;
   bind(root, ctx);
 }
@@ -200,7 +200,7 @@ function bind(root, ctx) {
   });
   act('gpush', async () => {
     await G.push();
-    ui.toast(G.error() || 'Calendario Studio aggiornato');
+    ui.toast(G.error() || 'Calendario aggiornato');
     ctx.rerender();
   });
   act('gcals', async () => {
@@ -250,7 +250,7 @@ function bind(root, ctx) {
   // Dati
   act('xlsx', () => IO.exportExcel().catch((e) => ui.toast(e.message)));
   root.querySelectorAll('[data-csvout]').forEach((b) => b.addEventListener('click', () => IO.downloadText(IO.tableCSV(b.dataset.csvout), `${IO.TABLES[b.dataset.csvout].name} ${U.today()}.csv`)));
-  act('backup', () => IO.downloadText(IO.backupJSON(), `Studio backup ${U.today()}.json`, 'application/json'));
+  act('backup', () => IO.downloadText(IO.backupJSON(), `${U.APP_NAME} backup ${U.today()}.json`, 'application/json'));
   root.querySelector('[data-restore]')?.addEventListener('change', async (e) => {
     try {
       const incoming = IO.readBackup(await e.target.files[0].text());

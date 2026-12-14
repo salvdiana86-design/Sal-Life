@@ -224,7 +224,7 @@ export async function exportExcel() {
   const nr = nettoRows();
   if (nr.length) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([NETTO_H, ...nr]), 'Netto Pro');
   const out = X.write(wb, { bookType: 'xlsx', type: 'array' });
-  download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Studio gestionale ${U.today()}.xlsx`);
+  download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${U.APP_NAME} gestionale ${U.today()}.xlsx`);
 }
 
 export function download(blob, name) {

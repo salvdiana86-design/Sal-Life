@@ -1,6 +1,6 @@
-# Studio · Gestionale
+# Regia Pro · Gestionale
 
-Web app gestionale di Salvatore Diana per le tre aree NEEDLE, DOMOTEK e DIANICA (che comprende i servizi di architettura).
+Web app gestionale di Salvatore Diana (nome dell’app: Regia Pro, sorella di Netto Pro) per le tre aree NEEDLE, DOMOTEK e DIANICA (che comprende i servizi di architettura).
 Si installa su iPhone e PC come app e funziona anche offline.
 
 **Fase 1:** dashboard, progetti e commesse, attività e scadenze, controllo economico, gestione del tempo e impostazioni.
@@ -24,7 +24,7 @@ Non serve nessuna compilazione: i file pubblicati sono i sorgenti.
 - `css/app.css`: stile.
 - `js/util.js`, `store.js`, `calc.js`: utilità, archivio locale (IndexedDB) e calcoli economici e di tempo.
 - `js/sync.js`, `netto.js`: sincronizzazione cifrata e lettura di Netto Pro.
-- `js/gcal.js`: Google Calendar, con lettura dei calendari e scrittura nel solo calendario "Studio – Gestionale".
+- `js/gcal.js`: Google Calendar, con lettura dei calendari e scrittura nel solo calendario "Regia Pro" creato dall’app.
 - `js/io.js`: esportazione in Excel, CSV e formato Notion, importazione CSV (anche da Notion) e backup.
 - `js/views/*`: le sezioni dell'app (dashboard, progetti, attività, clienti, opportunità, economia, tempo, obiettivi, impostazioni).
 - `vendor/`: supabase-js 2.120.0 e SheetJS 0.18.5, copiati qui così l'app funziona anche offline.

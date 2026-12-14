@@ -1,4 +1,4 @@
-// Google Calendar: lettura dei tuoi calendari e scrittura in un calendario dedicato "Studio".
+// Google Calendar: lettura dei tuoi calendari e scrittura in un calendario dedicato "Regia Pro".
 // Il calendario principale non viene mai modificato: il gestionale scrive solo nel calendario che crea lui.
 // Accesso con Google Identity Services (nessun server): serve un "ID client OAuth" creato una volta su Google Cloud.
 import * as store from './store.js';
@@ -6,7 +6,7 @@ import * as U from './util.js';
 import { esc } from './util.js';
 
 const SCOPES = [
-  'https://www.googleapis.com/auth/calendar.app.created', // crea il calendario "Studio" e gestisce solo i suoi eventi
+  'https://www.googleapis.com/auth/calendar.app.created', // crea il calendario "Regia Pro" e gestisce solo i suoi eventi
   'https://www.googleapis.com/auth/calendar.events.readonly', // legge gli eventi dei tuoi calendari
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly', // elenco dei calendari da mostrare
 ].join(' ');
@@ -134,7 +134,7 @@ async function ensureStudioCalendar() {
       if (e.status !== 404 && e.status !== 403) throw e;
     }
   }
-  const cal = await api('/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Studio – Gestionale', description: 'Scadenze e consegne scritte dal gestionale Studio. Modificale dal gestionale.', timeZone: TZ }) });
+  const cal = await api('/calendars', { method: 'POST', body: JSON.stringify({ summary: U.APP_NAME, description: `Scadenze, consegne e follow-up scritti dal gestionale ${U.APP_NAME}. Modificali dal gestionale.`, timeZone: TZ }) });
   store.setSettings({ gcal: { ...cfg(), calendarId: cal.id } });
   return cal.id;
 }
@@ -191,7 +191,7 @@ export async function ensureRange(from, to) {
   }
 }
 
-// ---------- Scrittura nel calendario "Studio" ----------
+// ---------- Scrittura nel calendario "Regia Pro" ----------
 const toHex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const evId = (key) => 'st' + toHex(key); // id stabili: due dispositivi non creano doppioni
 export function desired() {
@@ -203,7 +203,7 @@ export function desired() {
     const p = st.projects[t.project];
     const ev = {
       summary: t.title + (p ? ' · ' + p.name : ''),
-      description: [p ? 'Progetto: ' + p.name : '', t.fase ? 'Fase: ' + t.fase : '', t.notes || '', 'Dal gestionale Studio'].filter(Boolean).join('\n'),
+      description: [p ? 'Progetto: ' + p.name : '', t.fase ? 'Fase: ' + t.fase : '', t.notes || '', 'Da ' + U.APP_NAME].filter(Boolean).join('\n'),
     };
     if (t.time) {
       const s = new Date(`${t.due}T${t.time}:00`);
@@ -221,16 +221,16 @@ export function desired() {
   if (c.writeProjects !== false) {
     for (const p of Object.values(st.projects)) {
       if (!p.due || ['completato', 'archiviato'].includes(p.status)) continue;
-      out.push({ key: 'p:' + p.id, ev: { summary: 'Consegna: ' + p.name, description: [p.client ? 'Cliente: ' + p.client : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: p.due }, end: { date: U.addDays(p.due, 1) } } });
+      out.push({ key: 'p:' + p.id, ev: { summary: 'Consegna: ' + p.name, description: [p.client ? 'Cliente: ' + p.client : '', 'Da ' + U.APP_NAME].filter(Boolean).join('\n'), start: { date: p.due }, end: { date: U.addDays(p.due, 1) } } });
     }
   }
   for (const o of Object.values(st.opps || {})) {
     if (!o.due || !['individuata', 'contatto', 'valutazione', 'preparazione', 'inviata', 'negoziazione'].includes(o.stage)) continue;
-    out.push({ key: 'o:' + o.id, ev: { summary: 'Scadenza: ' + o.name, description: [o.ente ? 'Ente: ' + o.ente : '', o.nextAction ? 'Prossima azione: ' + o.nextAction : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: o.due }, end: { date: U.addDays(o.due, 1) } } });
+    out.push({ key: 'o:' + o.id, ev: { summary: 'Scadenza: ' + o.name, description: [o.ente ? 'Ente: ' + o.ente : '', o.nextAction ? 'Prossima azione: ' + o.nextAction : '', 'Da ' + U.APP_NAME].filter(Boolean).join('\n'), start: { date: o.due }, end: { date: U.addDays(o.due, 1) } } });
   }
   for (const c of Object.values(st.contacts || {})) {
     if (!c.nextFollow) continue;
-    out.push({ key: 'c:' + c.id, ev: { summary: 'Follow-up: ' + c.name, description: [c.ref ? 'Referente: ' + c.ref : '', c.phone ? 'Tel. ' + c.phone : '', 'Dal gestionale Studio'].filter(Boolean).join('\n'), start: { date: c.nextFollow }, end: { date: U.addDays(c.nextFollow, 1) } } });
+    out.push({ key: 'c:' + c.id, ev: { summary: 'Follow-up: ' + c.name, description: [c.ref ? 'Referente: ' + c.ref : '', c.phone ? 'Tel. ' + c.phone : '', 'Da ' + U.APP_NAME].filter(Boolean).join('\n'), start: { date: c.nextFollow }, end: { date: U.addDays(c.nextFollow, 1) } } });
   }
   for (const d of out) {
     d.id = evId(d.key);

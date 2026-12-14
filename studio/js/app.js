@@ -18,7 +18,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -89,7 +89,7 @@ function shell() {
   document.body.innerHTML = `
   <div class="app ${pref('collapsed', '') === '1' ? 'collapsed' : ''}" id="app">
     <nav class="side" aria-label="Sezioni">
-      <div class="brand"><span class="logo">${logo()}</span><div><b>Studio</b><small>Salvatore Diana</small></div></div>
+      <div class="brand"><span class="logo">${logo()}</span><div><b>${esc(U.APP_NAME)}</b><small>Gestionale</small></div></div>
       <div id="nav"></div>
       <div class="foot">
         <button class="sync" id="sync" aria-label="Stato della sincronizzazione"></button>
@@ -215,7 +215,7 @@ function draw() {
   const n = NAV.find((x) => x.id === route) || NAV[0];
   document.getElementById('nav').innerHTML = navHtml();
   document.getElementById('title').textContent = n.name;
-  document.title = `${n.name} · Studio`;
+  document.title = `${n.name} · ${U.APP_NAME}`;
   document.getElementById('filters').innerHTML = filtersHtml(n);
   document.getElementById('sync').innerHTML = syncHtml();
   document.querySelectorAll('.tabbar [data-tab]').forEach((a) => a.classList.toggle('on', a.dataset.tab === route));

@@ -1,5 +1,8 @@
 // Utilità condivise: date in ora locale, formati italiani, id, escape HTML.
 
+// Nome dell'app: si cambia qui (e nel titolo di index.html e manifest.webmanifest)
+export const APP_NAME = 'Regia Pro';
+
 // Ordine scelto da Salvatore: NEEDLE, DOMOTEK, DIANICA (che comprende i servizi di architettura)
 export const AREAS = {
   needle: { id: 'needle', name: 'NEEDLE', full: 'NEEDLE – Progettazione culturale', short: 'Needle' },

@@ -5,8 +5,8 @@
   color-scheme:light;
   --bg:#FAF8F4;--panel:#FFFFFF;--fill:#F3F0EA;--fill2:#ECE8E0;--line:#E8E3DA;--line2:#D9D3C8;
   --ink:#2B2D30;--ink2:#62666C;--ink3:#93969B;
-  --domotek:#3D5C7A;--needle:#93AE7C;--dianica:#B9572F;
-  --domotek-t:#E8EEF4;--needle-t:#EEF3E8;--dianica-t:#F7E9E2;
+  --domotek:#80B300;--needle:#F5C518;--dianica:#B9572F;
+  --domotek-t:#EEF5D9;--needle-t:#FDF4D2;--dianica-t:#F7E9E2;
   --danger:#A3352B;--danger-t:#F8E6E3;--warn:#A9741D;--warn-t:#F7EEDC;--ok:#4C7A49;--ok-t:#E7F0E5;
   --shadow:0 1px 2px rgba(40,36,30,.05),0 8px 24px rgba(40,36,30,.06);
   --r:10px;--side:248px;
@@ -16,8 +16,8 @@
   color-scheme:dark;
   --bg:#17181A;--panel:#1F2023;--fill:#26282B;--fill2:#2D2F33;--line:#2F3135;--line2:#3B3E43;
   --ink:#ECEAE6;--ink2:#A8ABB0;--ink3:#7D8086;
-  --domotek:#8AA6C2;--needle:#A6BF90;--dianica:#D9835F;
-  --domotek-t:#243040;--needle-t:#29321F;--dianica-t:#3A2820;
+  --domotek:#7DB21A;--needle:#F2C744;--dianica:#C0542F;
+  --domotek-t:#26301A;--needle-t:#3A3218;--dianica-t:#3A2820;
   --danger:#E07A6E;--danger-t:#3A2220;--warn:#D9A54C;--warn-t:#372C18;--ok:#8DBB86;--ok-t:#203020;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
 }}
@@ -69,7 +69,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .btn.sm{height:28px;padding:0 9px;font-size:12.5px}
 .btn.icon{width:34px;padding:0}.btn.sm.icon{width:28px}
 .btn:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:2px solid var(--domotek);outline-offset:2px}
+:focus-visible{outline:2px solid var(--ink2);outline-offset:2px}
 .kbd{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:5px;padding:0 5px}
 .seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
 .seg button{border:0;background:none;padding:4px 10px;border-radius:7px;cursor:pointer;color:var(--ink2);min-height:28px;white-space:nowrap}
@@ -124,7 +124,7 @@ input.ctl:focus,select.ctl:focus,textarea.ctl:focus{outline:none;border-color:va
 
 /* Aree */
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:var(--ink3)}
-.dot.domotek{background:var(--domotek)}.dot.needle{background:var(--needle)}.dot.dianica{background:var(--dianica)}
+.dot.domotek{background:var(--domotek)}.dot.needle{background:var(--needle);box-shadow:inset 0 0 0 1px rgba(120,90,0,.28)}.dot.dianica{background:var(--dianica)}
 .atag{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .task .meta>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .dash{display:flex;flex-direction:column;gap:14px}
