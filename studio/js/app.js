@@ -18,7 +18,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -133,7 +133,16 @@ function tabLink(id) {
   return `<a href="#${id}" data-tab="${id}">${ui.icon(n.icon)}<span>${short}</span></a>`;
 }
 function logo() {
-  return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="4" width="3.4" height="10" rx="1.2" fill="var(--needle)"/><rect x="7.3" y="2" width="3.4" height="14" rx="1.2" fill="var(--domotek)"/><rect x="12.6" y="6" width="3.4" height="8" rx="1.2" fill="var(--dianica)"/></svg>`;
+  // compasso: l'icona dell'app (versione semplificata per le piccole dimensioni)
+  return `<svg width="30" height="30" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="96" fill="#FAF8F4"/>
+
+
+<path d="M81.9,357.6 A296.2,296.2 0 0 0 147.9,393.7" fill="none" stroke="#F5C518" stroke-width="20" stroke-linecap="round"/><path d="M171.4,401.8 A296.2,296.2 0 0 0 238.4,413.6" fill="none" stroke="#80B300" stroke-width="20" stroke-linecap="butt"/><path d="M263.2,414.1 A296.2,296.2 0 0 0 333.0,404.0" fill="none" stroke="#B9572F" stroke-width="20" stroke-linecap="butt"/>
+<line x1="256" y1="118" x2="172" y2="402" stroke="#2B2D30" stroke-width="26" stroke-linecap="round"/><line x1="256" y1="118" x2="340" y2="402" stroke="#2B2D30" stroke-width="26" stroke-linecap="round"/>
+<line x1="172" y1="402" x2="166" y2="436" stroke="#2B2D30" stroke-width="7" stroke-linecap="round"/>
+<line x1="256" y1="118" x2="256" y2="56" stroke="#2B2D30" stroke-width="26" stroke-linecap="round"/>
+<circle cx="256" cy="118" r="34" fill="#2B2D30"/><circle cx="256" cy="118" r="13" fill="#80B300"/>
+<circle cx="340" cy="402" r="15" fill="#B9572F" stroke="#FAF8F4" stroke-width="6"/></svg>`;
 }
 
 function navHtml() {

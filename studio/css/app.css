@@ -37,7 +37,7 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .app.collapsed{--side:64px}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px;padding:14px 10px;border-right:1px solid var(--line);background:var(--bg);overflow-y:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px}
-.brand .logo{width:30px;height:30px;border-radius:8px;background:var(--ink);display:grid;place-items:center;flex:none}
+.brand .logo{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
 .brand b{font-size:15px;letter-spacing:-.01em}.brand small{display:block;color:var(--ink3);font-size:11.5px;line-height:1.2}
 .nav{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;border:0;background:none;width:100%;text-align:left;cursor:pointer;min-height:36px}
 .nav:hover{background:var(--fill)}
