@@ -4,6 +4,7 @@ import * as U from '../util.js';
 import * as ui from '../ui.js';
 import * as calc from '../calc.js';
 import * as F from '../forms.js';
+import * as DR from '../gdrive.js';
 
 const { esc, AREAS, fmtEur, fmtEur0, fmtDate, fmtDateShort, fmtMin, today } = U;
 const pref = (k, d) => {
@@ -269,6 +270,7 @@ export function openProject(id, startTab) {
         <div class="tabs" role="tablist">${[
           ['panoramica', 'Panoramica'],
           ['attivita', `Attività${openN ? ` (${openN})` : ''}`],
+          ['file', `File${DR.cached(id)?.files?.length ? ` (${DR.cached(id).files.length})` : ''}`],
           ['economia', 'Economia'],
           ['tempo', 'Tempo'],
           ['cronistoria', 'Cronistoria'],
@@ -279,6 +281,7 @@ export function openProject(id, startTab) {
       const tb = el.querySelector('[data-tabbody]');
       if (tab === 'panoramica') panoramica(tb, p, s, d);
       else if (tab === 'attivita') attivitaTab(tb, p, tasks, ctx);
+      else if (tab === 'file') filesTab(tb, p);
       else if (tab === 'economia') economiaTab(tb, p, s, ctx);
       else if (tab === 'tempo') tempoTab(tb, p, s, ctx);
       else cronistoria(tb, p, tasks, ctx);
@@ -497,6 +500,161 @@ function tempoTab(tb, p, s, ctx) {
   tb.querySelectorAll('[data-time]').forEach((r) => r.addEventListener('click', () => F.openTime(r.dataset.time)));
 }
 
+// ---------- File del progetto (Google Drive) ----------
+// I file stanno nella cartella Drive "Regia Pro / AREA / Progetto": qui li carichi e li consulti.
+const UPQ = new Map(); // progetto → file in caricamento
+const FQ = new Map(); // progetto → testo di ricerca
+function refreshFilesTab(pid) {
+  const cur = document.querySelector(`[data-ftab="${pid}"]`);
+  const p = store.get('projects', pid);
+  if (cur && p) filesTab(cur, p);
+}
+function paintUp(it) {
+  const row = document.querySelector(`[data-upq="${it.id}"]`);
+  if (!row) return;
+  row.querySelector('i').style.width = Math.round(it.pct * 100) + '%';
+  row.querySelector('small').textContent = it.st === 'err' ? it.err : it.st === 'ok' ? 'Caricato' : it.st === 'wait' ? 'In attesa' : Math.round(it.pct * 100) + '%';
+  row.classList.toggle('err', it.st === 'err');
+}
+async function uploadFiles(pid, list) {
+  const files = [...list].filter((f) => f && f.size >= 0);
+  if (!files.length) return;
+  const items = files.map((f) => ({ id: U.uid(), name: f.name, size: f.size, pct: 0, st: 'wait' }));
+  UPQ.set(pid, [...(UPQ.get(pid) || []), ...items]);
+  refreshFilesTab(pid);
+  let folder;
+  try {
+    folder = (await DR.projectFolder(pid)).folder;
+  } catch (e) {
+    items.forEach((it) => Object.assign(it, { st: 'err', err: e.message }));
+    refreshFilesTab(pid);
+    return;
+  }
+  const ok = [];
+  for (const [i, f] of files.entries()) {
+    const it = items[i];
+    it.st = 'up';
+    paintUp(it);
+    try {
+      await DR.upload(f, folder, (x) => ((it.pct = x), paintUp(it)));
+      Object.assign(it, { st: 'ok', pct: 1 });
+      ok.push(f.name);
+    } catch (e) {
+      Object.assign(it, { st: 'err', err: e.message });
+    }
+    paintUp(it);
+  }
+  if (ok.length) {
+    const p = store.get('projects', pid);
+    store.patch('projects', pid, { log: [...(p.log || []), { id: U.uid(), d: today(), k: 'file', t: `Caricati su Drive: ${ok.join(', ')}` }] });
+    try {
+      await DR.listFiles(pid);
+    } catch {}
+    ui.toast(ok.length === 1 ? 'File caricato su Drive' : `${ok.length} file caricati su Drive`);
+  }
+  setTimeout(() => {
+    UPQ.set(pid, (UPQ.get(pid) || []).filter((x) => x.st !== 'ok'));
+    refreshFilesTab(pid);
+  }, 1200);
+  refreshFilesTab(pid);
+}
+function filesTab(tb, p) {
+  tb.dataset.ftab = p.id;
+  const conf = DR.configured();
+  const conn = DR.connected();
+  const c = DR.cached(p.id);
+  const qtxt = FQ.get(p.id) || '';
+  const all = c?.files || [];
+  const files = qtxt ? all.filter((f) => U.norm(f.name).includes(U.norm(qtxt))) : all;
+  const queue = UPQ.get(p.id) || [];
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
+  const areaName = U.AREAS[p.area]?.name || 'Senza area';
+  const actions = conn
+    ? `<label class="btn primary">${ui.icon('upload')}Carica file<input type="file" multiple hidden data-up></label>${touch ? `<label class="btn">${ui.icon('camera')}Scatta foto<input type="file" accept="image/*" capture="environment" hidden data-up></label>` : ''}<button class="btn icon ghost" data-fact="refresh" aria-label="Aggiorna elenco" data-tip="Aggiorna l'elenco da Drive">${ui.icon('refresh')}</button>`
+    : conf
+      ? `<button class="btn primary" data-fact="conn">${ui.icon('cloud')}Collega Google Drive</button>`
+      : `<button class="btn primary" data-fact="setup">${ui.icon('settings')}Configura Google</button>`;
+  tb.innerHTML = `<div class="fbar">${p.drive?.link ? `<a class="btn sm" href="${esc(p.drive.link)}" target="_blank" rel="noopener">${ui.icon('external')}Apri la cartella su Drive</a>` : `<span class="small faint">Cartella su Drive: ${esc(U.APP_NAME)} › ${esc(areaName)} › ${esc(p.name)}</span>`}<span class="grow"></span>${actions}</div>
+    ${!conf ? `<div class="note-box" style="margin:12px 0">Per caricare i file sul tuo Drive serve collegare Google una volta, con lo stesso ID client di Google Calendar. Vai in <b>Impostazioni → Google</b> e segui la guida.</div>` : !conn ? `<p class="small muted" style="margin:10px 0">Collega Google Drive per caricare file e vedere quelli della cartella del progetto. L'accesso dura circa un'ora, poi basta un tocco per ricollegarlo.</p>` : ''}
+    ${conn && !touch ? `<div class="dropzone" data-drop>${ui.icon('upload')} Trascina qui i file da caricare</div>` : ''}
+    ${queue.length ? `<div class="upq">${queue.map((it) => `<div class="uprow ${it.st === 'err' ? 'err' : ''}" data-upq="${it.id}"><span class="un">${esc(it.name)}<small>${it.st === 'err' ? esc(it.err) : it.st === 'ok' ? 'Caricato' : it.st === 'wait' ? 'In attesa' : Math.round(it.pct * 100) + '%'}</small></span><span class="prog"><i style="width:${Math.round(it.pct * 100)}%"></i></span></div>`).join('')}</div>` : ''}
+    ${all.length > 8 ? `<input class="ctl" data-fsearch placeholder="Cerca tra i file…" value="${esc(qtxt)}" style="margin:12px 0 4px" aria-label="Cerca tra i file">` : ''}
+    <div class="flist">${
+      files.length
+        ? files
+            .map((f) => {
+              const k = DR.kindOf(f);
+              const meta = [DR.isFolder(f) ? '' : DR.fmtSize(f.size), f.modifiedTime ? U.fmtDateShort(f.modifiedTime.slice(0, 10)) : '', f.lastModifyingUser?.displayName || ''].filter(Boolean).join(' · ');
+              return `<a class="frow" href="${esc(U.safeUrl(f.webViewLink) || '#')}" target="_blank" rel="noopener"><span class="fk ${DR.isFolder(f) ? 'dir' : ''}">${DR.isFolder(f) ? ui.icon('folder') : esc(DR.badge(f))}</span><span class="fn"><b>${esc(f.name)}</b><small>${esc(k)}${meta ? ' · ' + esc(meta) : ''}</small></span>${ui.icon('external', 'faint')}</a>`;
+            })
+            .join('')
+        : `<div class="empty small"><b>${qtxt ? 'Nessun file con questo nome' : c ? 'Nessun file in questa cartella' : 'Ancora nessun file'}</b>${qtxt ? '' : conn ? 'Carica preventivi, elaborati, foto del cantiere: finiscono nella cartella del progetto su Drive.' : 'I file caricati finiscono su Drive, in una cartella dedicata al progetto.'}</div>`
+    }</div>
+    ${c?.at ? `<p class="small faint" style="margin:8px 2px 0">Elenco aggiornato alle ${new Date(c.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}${conn ? '' : ' · collega Drive per aggiornarlo'}</p>` : ''}
+    ${DR.error() ? `<p class="small late-t">${esc(DR.error())}</p>` : ''}`;
+
+  const refresh = async (quiet) => {
+    try {
+      await DR.listFiles(p.id);
+    } catch (e) {
+      if (!quiet) ui.toast(e.message);
+    }
+    refreshFilesTab(p.id);
+  };
+  tb.querySelectorAll('[data-up]').forEach((inp) =>
+    inp.addEventListener('change', () => {
+      const fl = [...inp.files];
+      inp.value = '';
+      uploadFiles(p.id, fl);
+    })
+  );
+  tb.querySelector('[data-fact=refresh]')?.addEventListener('click', () => refresh(false));
+  tb.querySelector('[data-fact=conn]')?.addEventListener('click', async () => {
+    try {
+      await DR.connect();
+      ui.toast('Google Drive collegato');
+      await refresh(true);
+    } catch (e) {
+      ui.toast(e.message);
+    }
+  });
+  tb.querySelector('[data-fact=setup]')?.addEventListener('click', () => {
+    ui.closeDrawer();
+    location.hash = '#impostazioni';
+  });
+  const fs = tb.querySelector('[data-fsearch]');
+  fs?.addEventListener('input', () => {
+    FQ.set(p.id, fs.value);
+    const pos = fs.selectionStart;
+    refreshFilesTab(p.id);
+    const n = document.querySelector(`[data-ftab="${p.id}"] [data-fsearch]`);
+    n?.focus();
+    n?.setSelectionRange(pos, pos);
+  });
+  // trascinamento: un solo gruppo di ascoltatori per contenitore (il contenuto si ridisegna spesso)
+  if (!tb._dnd) {
+    tb._dnd = true;
+    const zone = () => tb.querySelector('[data-drop]');
+    tb.addEventListener('dragover', (e) => {
+      if (!zone() || ![...(e.dataTransfer?.types || [])].includes('Files')) return;
+      e.preventDefault();
+      zone().classList.add('on');
+    });
+    tb.addEventListener('dragleave', (e) => e.target === zone() && zone().classList.remove('on'));
+    tb.addEventListener('drop', (e) => {
+      if (!zone() || !e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      zone().classList.remove('on');
+      uploadFiles(tb.dataset.ftab, e.dataTransfer.files);
+    });
+  }
+  // aggiorno l'elenco da Drive all'apertura (se è vecchio di più di 30 secondi)
+  if (conn && p.drive?.folder && (!c || Date.now() - c.at > 30000) && !tb._loading) {
+    tb._loading = true;
+    refresh(true);
+  }
+}
+
 function cronistoria(tb, p, tasks, ctx) {
   const ev = [];
   ev.push({ d: U.iso(new Date(p.c || Date.now())), t: 'Progetto creato', k: 'sys' });
@@ -514,7 +672,7 @@ function cronistoria(tb, p, tasks, ctx) {
       <label class="field full"><span>Cosa è successo</span><textarea class="ctl" name="t" rows="3" placeholder="Es. sopralluogo con impresa: verificati i getti, da rivedere il nodo del solaio"></textarea></label><div class="full"><button class="btn primary sm">Aggiungi alla cronistoria</button></div></form>
     <div class="log">${ev
       .map((e) => {
-        const lbl = { cantiere: 'Visita in cantiere', riunione: 'Riunione', telefonata: 'Telefonata', note: 'Annotazione' }[e.k];
+        const lbl = { cantiere: 'Visita in cantiere', riunione: 'Riunione', telefonata: 'Telefonata', note: 'Annotazione', file: 'File' }[e.k];
         return `<div class="le ${['note', 'cantiere', 'riunione', 'telefonata'].includes(e.k) ? 'note' : ''}"><small>${fmtDate(e.d)}${lbl ? ' · ' + lbl : ''}${e.id ? ` · <button class="btn sm ghost" style="height:auto;padding:0 4px" data-dellog="${esc(e.id)}">elimina</button>` : ''}</small>${esc(e.t).replace(/\n/g, '<br>')}</div>`;
       })
       .join('')}</div>`;

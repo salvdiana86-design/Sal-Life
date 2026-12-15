@@ -4,6 +4,7 @@ import * as U from '../util.js';
 import * as ui from '../ui.js';
 import * as S from '../sync.js';
 import * as G from '../gcal.js';
+import * as DR from '../gdrive.js';
 import * as IO from '../io.js';
 import * as D from '../demo.js';
 import * as F from '../forms.js';
@@ -73,8 +74,8 @@ export function render(root, ctx) {
     }
   </section>
 
-  <section class="card"><h3>${ui.icon('calendar')} Google Calendar</h3>
-    <p class="muted" style="margin:0 0 10px">Legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“${esc(U.APP_NAME)}”</b>. Il calendario principale non viene mai modificato.</p>
+  <section class="card"><h3>${ui.icon('calendar')} Google: Calendar e Drive</h3>
+    <p class="muted" style="margin:0 0 10px"><b>Calendar</b>: legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“${esc(U.APP_NAME)}”</b>; il calendario principale non viene mai modificato. <b>Drive</b>: i file che carichi nei progetti finiscono nella cartella <b>${esc(U.APP_NAME)} › Area › Progetto</b> del tuo Drive.</p>
     <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
       ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario dedicato', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
@@ -82,16 +83,21 @@ export function render(root, ctx) {
         ? `<span class="pill ok">Collegato</span><button class="btn" data-act="gpush">${ui.icon('refresh')}Aggiorna il calendario dedicato</button><button class="btn" data-act="gcals">Scegli i calendari da leggere</button><button class="btn ghost" data-act="gdisc">Scollega</button>`
         : `<button class="btn primary" data-act="gconn" ${g.clientId ? '' : 'disabled'}>Collega Google Calendar</button>`
     }</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">${
+      DR.connected()
+        ? `<span class="pill ok">Drive collegato</span>${st.settings.gdrive?.rootLink ? `<a class="btn" href="${esc(st.settings.gdrive.rootLink)}" target="_blank" rel="noopener">${ui.icon('external')}Apri la cartella ${esc(U.APP_NAME)}</a>` : ''}<button class="btn ghost" data-act="ddisc">Scollega Drive</button>`
+        : `<button class="btn" data-act="dconn" ${g.clientId ? '' : 'disabled'}>${ui.icon('cloud')}Collega Google Drive</button>${st.settings.gdrive?.rootLink ? `<a class="btn ghost" href="${esc(st.settings.gdrive.rootLink)}" target="_blank" rel="noopener">${ui.icon('external')}Cartella su Drive</a>` : ''}`
+    }</div>
     ${G.error() ? `<p class="small late-t">${esc(G.error())}</p>` : ''}${g.lastPush ? `<p class="small faint">Ultimo aggiornamento del calendario dedicato: ${U.fmtDate(g.lastPush.slice(0, 10))} ${g.lastPush.slice(11, 16)}</p>` : ''}
     <details style="margin-top:10px"><summary class="small" style="cursor:pointer">Come creare l'ID client (una volta, gratis, circa 10 minuti)</summary>
       <ol class="small muted" style="padding-left:18px;line-height:1.7">
         <li>Vai su <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Regia Pro”).</li>
-        <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b>.</li>
+        <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b> e <b>Google Drive API</b>.</li>
         <li>In <i>Schermata consenso OAuth</i> scegli “Esterno”, inserisci nome e la tua email; in <i>Utenti di test</i> aggiungi la tua email Google.</li>
         <li>In <i>Credenziali → Crea credenziali → ID client OAuth</i> scegli “Applicazione web” e in <i>Origini JavaScript autorizzate</i> inserisci <code>${esc(location.origin)}</code>.</li>
-        <li>Copia l'ID client qui sopra e premi “Collega Google Calendar”.</li>
+        <li>Copia l'ID client qui sopra e premi “Collega Google Calendar” e “Collega Google Drive”.</li>
       </ol>
-      <p class="small faint">Con l'app in modalità di test Google chiede di riconfermare l'accesso di tanto in tanto: basta un tocco su “Collega Google”.</p></details>
+      <p class="small faint">Con l'app in modalità di test Google mostra l'avviso “app non verificata”: è la tua, scegli <i>Continua</i>. L'accesso dura circa un'ora; poi basta un tocco su “Collega” per riprenderlo. Drive chiede due permessi: creare i file del gestionale e vedere l'elenco dei file nelle cartelle dei progetti.</p></details>
   </section>
 
   <section class="card"><h3>${ui.icon('file')} Notion</h3>
@@ -225,6 +231,19 @@ function bind(root, ctx) {
     } catch (err) {
       ui.toast(err.message);
     }
+    ctx.rerender();
+  });
+  act('dconn', async () => {
+    try {
+      await DR.connect();
+      ui.toast('Google Drive collegato');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    ctx.rerender();
+  });
+  act('ddisc', () => {
+    DR.disconnect();
     ctx.rerender();
   });
   act('gdisc', () => {

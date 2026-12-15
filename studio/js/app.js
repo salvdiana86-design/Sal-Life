@@ -19,7 +19,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [

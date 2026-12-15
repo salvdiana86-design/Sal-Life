@@ -385,3 +385,20 @@ table.tbl{width:100%;border-collapse:collapse}
 @media (prefers-color-scheme:dark){.sw i{background:var(--cd)}}
 .sw:has(input:checked){border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .sw:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+
+/* File del progetto */
+.fbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fbar .grow{flex:1}
+.dropzone{margin:12px 0 4px;padding:14px;border:1.5px dashed var(--line2);border-radius:12px;text-align:center;color:var(--ink3);font-size:13px;display:flex;gap:8px;align-items:center;justify-content:center;transition:background .15s,border-color .15s}
+.dropzone.on{background:var(--fill);border-color:var(--ink);color:var(--ink)}
+.upq{display:flex;flex-direction:column;gap:6px;margin:12px 0 4px}
+.uprow{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px;align-items:center;font-size:13px}
+.uprow .un{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.uprow .un small{margin-left:8px;color:var(--ink3);font-size:11.5px}
+.uprow.err .un small{color:var(--danger)}.uprow.err .prog i{background:var(--danger)}
+.flist{display:flex;flex-direction:column;margin-top:10px}
+.frow{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;border-radius:8px}
+.frow:hover{background:var(--fill)}.frow:last-child{border-bottom:0}
+.frow .fk{display:grid;place-items:center;height:30px;border-radius:7px;background:var(--fill);border:1px solid var(--line);font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--ink2)}
+.frow .fk.dir{background:transparent;border-style:dashed}
+.frow .fn{min-width:0}.frow .fn b{display:block;font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow .fn small{font-size:12px;color:var(--ink3)}

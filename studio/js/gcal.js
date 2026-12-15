@@ -37,7 +37,7 @@ export function connected() {
 }
 export const error = () => lastError;
 
-function loadGis() {
+export function loadGis() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((res, rej) => {
     const s = document.createElement('script');
