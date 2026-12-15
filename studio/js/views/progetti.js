@@ -230,15 +230,14 @@ export function setStatus(id, status) {
 
 // ---------- Nuovo progetto ----------
 export function newProject(defaults = {}) {
-  const clients = [...new Set(store.list('projects').map((p) => p.client).filter(Boolean))];
   ui.modal({
     title: 'Nuovo progetto',
     ok: 'Crea progetto',
     body: `<div class="fgrid">${ui.fText('name', 'Nome del progetto', defaults.name, { req: true, af: true, full: true })}
-      ${ui.fArea('area', 'Area', defaults.area || '', { none: false })}${ui.fText('client', 'Cliente o committente', defaults.client, { list: 'pcli' })}
+      ${ui.fArea('area', 'Area', defaults.area || '', { none: false })}${ui.fClient('client', 'Cliente o committente', defaults.client || '')}
       ${ui.fEur('fee', 'Compenso previsto per te', defaults.fee, { hint: 'Il tuo compenso, non il budget del progetto' })}${ui.fDate('due', 'Consegna prevista', defaults.due)}
       ${ui.fSelect('status', 'Stato', 'in_corso', U.PROJECT_STATUS.map((s) => [s.id, s.name]))}${ui.fDate('start', 'Inizio', today())}</div>
-      <datalist id="pcli">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`,
+`,
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.name) throw new Error('Dai un nome al progetto');
@@ -366,11 +365,10 @@ function refreshStats(el, id, d) {
 }
 
 function panoramica(tb, p, s, d) {
-  const clients = [...new Set(store.list('projects').map((x) => x.client).filter(Boolean))];
   tb.innerHTML = `${statsHtml(p, s)}
     <form class="fgrid" data-form>
       ${ui.fArea('area', 'Area', p.area, { none: false })}${ui.fSelect('status', 'Stato', p.status, U.PROJECT_STATUS.map((x) => [x.id, x.name]))}
-      ${ui.fText('client', 'Cliente o committente', p.client, { list: 'pcli2' })}${ui.fText('place', 'Luogo', p.place)}
+      ${ui.fClient('client', 'Cliente o committente', p.client)}${ui.fText('place', 'Luogo', p.place)}
       ${ui.fDate('start', 'Inizio', p.start)}${ui.fDate('due', 'Consegna prevista', p.due)}
       <label class="field full"><span>Avanzamento: <b data-pv>${Number(p.progress) || 0}%</b></span><input type="range" name="progress" data-t="num" min="0" max="100" step="5" value="${Number(p.progress) || 0}" style="accent-color:var(--ink)"></label>
       ${ui.fText('nextAction', 'Prossima azione', p.nextAction, { full: true, ph: 'Il prossimo passo concreto' })}
@@ -383,7 +381,7 @@ function panoramica(tb, p, s, d) {
       ${ui.fText('protocollo', 'Protocollo', p.protocollo)}${ui.fDate('dataPres', 'Data di presentazione', p.dataPres)}
       ${ui.fTextarea('notes', 'Note', p.notes, { rows: 3 })}
     </form>
-    <datalist id="pcli2">${clients.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+
     <div class="section-title">Documenti e collegamenti</div>
     <div class="links-list" data-links>${(p.links || [])
       .map((l) => {

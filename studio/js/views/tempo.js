@@ -99,7 +99,7 @@ function weekBars(st, days, area) {
   const max = Math.max(60 * 8, ...per.map((x) => x.tot));
   return `<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:170px;padding-top:6px">${per
     .map((x) => {
-      const segs = ['dianica', 'domotek', 'needle', '']
+      const segs = [...U.AREA_IDS].reverse().concat('')
         .filter((a) => x[a] > 0)
         .map((a) => `<i class="fill-${a || 'nd'}" style="display:block;height:${((x[a] / max) * 130).toFixed(1)}px;border-radius:3px"></i>`)
         .join('<span style="display:block;height:2px"></span>');

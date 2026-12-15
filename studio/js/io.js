@@ -4,7 +4,7 @@ import * as U from './util.js';
 import { getNetto } from './sync.js';
 import { assignment } from './netto.js';
 
-const A2N = { domotek: 'DOMOTEK', needle: 'NEEDLE', dianica: 'DIANICA' };
+const A2N = new Proxy({}, { get: (_, a) => U.AREAS[a]?.name || '' });
 const yes = (b) => (b ? 'sì' : 'no');
 const pname = (id) => store.get('projects', id)?.name || '';
 
@@ -292,7 +292,7 @@ const AREA_IN = (v) => {
   if (s.includes('domotek')) return 'domotek';
   if (s.includes('needle')) return 'needle';
   if (s.includes('dianica') || s.includes('archit')) return 'dianica';
-  return '';
+  return U.AREA_IDS.find((a) => U.AREAS[a].custom && s.includes(U.norm(U.AREAS[a].name))) || '';
 };
 const STATUS_T = (v) => {
   const s = U.norm(v);

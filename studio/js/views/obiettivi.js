@@ -145,7 +145,7 @@ export function render(root, ctx) {
 }
 
 function byArea(ledger, range, kind) {
-  const v = { domotek: 0, needle: 0, dianica: 0, '': 0 };
+  const v = Object.fromEntries([...U.AREA_IDS.map((a) => [a, 0]), ['', 0]]);
   for (const e of ledger) if (e.kind === kind && calc.inRange(e.date, range)) v[e.area in v ? e.area : ''] += e.amount;
   return v;
 }

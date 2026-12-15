@@ -22,6 +22,7 @@ export function emptyState() {
       weeklyHours: 40,
       targetNet: 3000,
       split: { needle: 50, domotek: 15, dianica: 35 },
+      areas: [],
       cats: DEFAULT_CATS.slice(),
       clientRules: {}, // cliente normalizzato → { area, project }
       timer: null,

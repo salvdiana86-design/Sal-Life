@@ -1,5 +1,5 @@
 // Componenti di interfaccia: icone, pannelli, finestre, conferme, campi dei moduli.
-import { esc, AREAS, AREA_IDS, debounce, parseAmount, parseDuration } from './util.js';
+import { esc, AREAS, AREA_IDS, AREA_COLORS as U_AREA_COLORS, norm, debounce, parseAmount, parseDuration } from './util.js';
 import * as store from './store.js';
 
 const P = {
@@ -67,6 +67,7 @@ export function toast(msg, opt = {}) {
 }
 
 // ---------- Finestre ----------
+const MODALS = [];
 export function modal({ title, body, ok = 'Salva', cancel = 'Annulla', danger, onOk, onOpen, noFooter }) {
   const scrim = document.createElement('div');
   scrim.className = 'scrim top';
@@ -78,14 +79,23 @@ export function modal({ title, body, ok = 'Salva', cancel = 'Annulla', danger, o
     noFooter ? '' : `<div class="mf"><button type="button" class="btn ghost" data-x>${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(ok)}</button></div>`
   }`;
   const prevFocus = document.activeElement;
+  MODALS.push(m);
+  // finestre una sopra l'altra: ognuna con il suo fondo scuro sopra la precedente
+  if (MODALS.length > 1) {
+    scrim.style.zIndex = String(60 + MODALS.length * 2);
+    m.style.zIndex = String(61 + MODALS.length * 2);
+    m.style.marginTop = `${(MODALS.length - 1) * 14}px`;
+  }
   const close = () => {
+    const i = MODALS.indexOf(m);
+    if (i >= 0) MODALS.splice(i, 1);
     scrim.remove();
     m.remove();
     document.removeEventListener('keydown', onKey, true);
     prevFocus?.focus?.();
   };
   const onKey = (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && MODALS[MODALS.length - 1] === m) {
       e.stopPropagation();
       close();
     }
@@ -294,12 +304,46 @@ export function fDate(name, label, val, o = {}) {
   return `<label class="field ${o.full ? 'full' : ''}"><span>${esc(label)}</span><input class="ctl" type="date" ${attr({ name, value: val || '', required: o.req })}>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
 }
 export function fArea(name, label, val, o = {}) {
-  return fSelect(name, label, val, [...(o.none === false ? [] : [['', o.noneLabel || '—']]), ...AREA_IDS.map((a) => [a, AREAS[a].name])], o);
+  return fSelect(name, label, val, [...(o.none === false ? [] : [['', o.noneLabel || '—']]), ...AREA_IDS.map((a) => [a, AREAS[a].name])], { add: 'area', ...o });
 }
+// Voce "+ Nuovo…" dentro i menu a tendina: la gestisce forms.js
+export const ADD_LABEL = { project: '＋ Nuovo progetto…', area: '＋ Nuova area…', client: '＋ Nuovo cliente…' };
+export const ADD_VALUE = '__new__';
 export function fSelect(name, label, val, opts, o = {}) {
-  return `<label class="field ${o.full ? 'full' : ''}"><span>${esc(label)}</span><select class="ctl" ${attr({ name, required: o.req })}>${opts
-    .map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(l)}</option>`)
-    .join('')}</select>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
+  let list = opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(l)}</option>`);
+  if (o.add) {
+    const at = opts.length && opts[0][0] === '' ? 1 : 0;
+    list.splice(at, 0, `<option value="${ADD_VALUE}">${esc(ADD_LABEL[o.add])}</option>`);
+  }
+  return `<label class="field ${o.full ? 'full' : ''}"><span>${esc(label)}</span><select class="ctl" ${attr({ name, required: o.req, 'data-add': o.add || undefined, 'data-prev': o.add ? String(val ?? '') : undefined })}>${list.join('')}</select>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
+}
+// Clienti già usati (contatti, progetti, attività, movimenti), senza doppioni
+export function clientNames() {
+  const all = [...store.list('contacts').map((c) => c.name), ...store.list('projects').map((p) => p.client), ...store.list('tasks').map((t) => t.client), ...store.list('moves').map((m) => m.client)];
+  const seen = new Map();
+  for (const c of all) if (c && String(c).trim() && !seen.has(norm(c))) seen.set(norm(c), String(c).trim());
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'it'));
+}
+export function fClient(name, label, val, o = {}) {
+  const names = clientNames();
+  if (val && !names.some((n) => norm(n) === norm(val))) names.unshift(val);
+  const cur = names.find((n) => norm(n) === norm(val || '')) ?? '';
+  return fSelect(name, label, cur, [['', o.noneLabel || 'Nessun cliente'], ...names.map((n) => [n, n])], { add: 'client', ...o });
+}
+// Colori delle aree create da te
+export function areaStyles() {
+  const custom = AREA_IDS.filter((a) => AREAS[a].custom);
+  const pal = (a) => U_AREA_COLORS.find((c) => c.id === AREAS[a].color) || U_AREA_COLORS[0];
+  const css = custom.length
+    ? `:root{${custom.map((a) => `--${a}:${pal(a).light}`).join(';')}}@media (prefers-color-scheme:dark){:root{${custom.map((a) => `--${a}:${pal(a).dark}`).join(';')}}}${custom.map((a) => `.dot.${a}{background:var(--${a})}`).join('')}`
+    : '';
+  let el = document.getElementById('area-css');
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'area-css';
+    document.head.appendChild(el);
+  }
+  if (el.textContent !== css) el.textContent = css;
 }
 export function projectOptions(current, none = 'Nessun progetto') {
   const ps = store
@@ -309,7 +353,7 @@ export function projectOptions(current, none = 'Nessun progetto') {
   return [['', none], ...ps.map((p) => [p.id, `${p.name}${p.area ? ' · ' + AREAS[p.area].short : ''}`])];
 }
 export function fProject(name, label, val, o = {}) {
-  return fSelect(name, label, val, projectOptions(val, o.none), o);
+  return fSelect(name, label, val, projectOptions(val, o.none), { add: 'project', ...o });
 }
 export function fArea2(name, val) {
   return fArea(name, 'Area', val);

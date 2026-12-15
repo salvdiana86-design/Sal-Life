@@ -376,3 +376,12 @@ table.tbl{width:100%;border-collapse:collapse}
   .agrow{grid-template-columns:74px minmax(0,1fr) 86px;gap:8px}
   .prow .pp{width:90px}
 }
+
+/* Scelta colore della nuova area */
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13px}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{width:16px;height:16px;border-radius:50%;background:var(--c)}
+@media (prefers-color-scheme:dark){.sw i{background:var(--cd)}}
+.sw:has(input:checked){border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.sw:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}

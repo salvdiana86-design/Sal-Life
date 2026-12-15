@@ -84,11 +84,124 @@ function fasiOf(pid) {
   return [...s];
 }
 // Nomi di clienti già usati (progetti, contatti, attività, movimenti), per i suggerimenti
-export function clientNames() {
-  const all = [...store.list('projects').map((p) => p.client), ...store.list('contacts').map((c) => c.name), ...store.list('tasks').map((t) => t.client), ...store.list('moves').map((m) => m.client)];
-  const seen = new Map();
-  for (const c of all) if (c && !seen.has(U.norm(c))) seen.set(U.norm(c), c.trim());
-  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'it'));
+export const clientNames = ui.clientNames;
+
+// ---------- "+ Nuovo…" nei menu a tendina (progetto, cliente, area) ----------
+// Se scegli la voce, il menu torna al valore di prima, si apre una piccola finestra
+// e quello che crei viene aggiunto al menu e selezionato.
+function isAdd(el) {
+  return el?.tagName === 'SELECT' && el.dataset.add && el.value === ui.ADD_VALUE;
+}
+if (typeof document !== 'undefined') {
+document.addEventListener('input', (e) => isAdd(e.target) && e.stopImmediatePropagation(), true);
+document.addEventListener(
+  'change',
+  (e) => {
+    const sel = e.target;
+    if (sel?.tagName !== 'SELECT' || !sel.dataset.add) return;
+    if (sel.value !== ui.ADD_VALUE) {
+      sel.dataset.prev = sel.value;
+      return;
+    }
+    e.stopImmediatePropagation();
+    sel.value = sel.dataset.prev ?? '';
+    const form = sel.form;
+    const pick = (value, label) => {
+      if (![...sel.options].some((o) => o.value === value)) {
+        const o = new Option(label, value);
+        const after = [...sel.options].findIndex((x) => x.value === ui.ADD_VALUE);
+        sel.add(o, sel.options[after + 1] || null);
+      }
+      sel.value = value;
+      sel.dataset.prev = value;
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const val = (n) => (form?.elements[n] && form.elements[n].value !== ui.ADD_VALUE ? form.elements[n].value : '');
+    if (sel.dataset.add === 'project') quickProject({ client: val('client'), area: val('area') }, (p) => pick(p.id, `${p.name}${p.area ? ' · ' + AREAS[p.area].short : ''}`));
+    else if (sel.dataset.add === 'client') quickClient({ area: val('area') }, (name) => pick(name, name));
+    else if (sel.dataset.add === 'area') newArea((id) => pick(id, AREAS[id].name));
+  },
+  true
+);
+}
+
+export function quickProject(defaults = {}, done) {
+  ui.modal({
+    title: 'Nuovo progetto',
+    ok: 'Crea progetto',
+    body: `<div class="fgrid">${ui.fText('name', 'Nome del progetto', '', { req: true, af: true, full: true })}
+      ${ui.fClient('client', 'Cliente o committente', defaults.client || '')}${ui.fArea('area', 'Area', defaults.area || U.AREA_IDS[0], { none: false })}
+      ${ui.fDate('due', 'Consegna prevista', '')}${ui.fSelect('status', 'Stato', 'in_corso', U.PROJECT_STATUS.map((x) => [x.id, x.name]))}</div>
+      <p class="small faint" style="margin:10px 0 0">Compenso, fasi e il resto li aggiungi poi dalla scheda del progetto.</p>`,
+    onOk: (f) => {
+      const v = ui.readForm(f);
+      if (!v.name) throw new Error('Dai un nome al progetto');
+      if (!v.area || v.area === ui.ADD_VALUE) throw new Error("Scegli l'area");
+      const p = store.put('projects', { ...v, start: today(), progress: 0, log: [] });
+      ui.toast('Progetto creato');
+      done?.(p);
+    },
+  });
+}
+
+function guessType(name) {
+  return /comune|regione|provincia|ministero|asl|universit|ospedale|aou/i.test(name) ? 'ente' : /srl|spa|s\.r\.l|impresa|costruzioni/i.test(name) ? 'impresa' : /associaz/i.test(name) ? 'associazione' : /fondazione/i.test(name) ? 'culturale' : 'privato';
+}
+export function quickClient(defaults = {}, done) {
+  ui.modal({
+    title: 'Nuovo cliente',
+    ok: 'Aggiungi',
+    body: `<div class="fgrid">${ui.fText('name', 'Nome o organizzazione', '', { req: true, af: true, full: true })}
+      ${ui.fSelect('type', 'Tipologia', 'privato', U.CONTACT_TYPES.map((x) => [x.id, x.name]))}${ui.fText('ref', 'Referente', '', { ph: 'Facoltativo' })}
+      ${ui.fText('phone', 'Telefono', '', { type: 'tel', ph: 'Facoltativo' })}${ui.fText('email', 'Email', '', { type: 'email', ph: 'Facoltativo' })}</div>
+      <p class="small faint" style="margin:10px 0 0">Lo trovi anche in Clienti e collaboratori.</p>`,
+    onOpen: (m) => {
+      const n = m.elements.name;
+      const t = m.elements.type;
+      let touched = false;
+      t.addEventListener('change', () => (touched = true));
+      n.addEventListener('input', () => !touched && (t.value = guessType(n.value)));
+    },
+    onOk: (f) => {
+      const v = ui.readForm(f);
+      const name = (v.name || '').trim();
+      if (!name) throw new Error('Scrivi il nome');
+      const ex = store.list('contacts').find((c) => U.norm(c.name) === U.norm(name));
+      if (ex) ui.toast('Era già tra i contatti');
+      else {
+        store.put('contacts', { ...v, name, areas: defaults.area && AREAS[defaults.area] ? [defaults.area] : [], log: [] });
+        ui.toast('Cliente aggiunto');
+      }
+      done?.(ex ? ex.name : name);
+    },
+  });
+}
+
+export function newArea(done) {
+  const used = new Set(U.AREA_IDS.map((a) => AREAS[a].color).filter(Boolean));
+  const first = (U.AREA_COLORS.find((c) => !used.has(c.id)) || U.AREA_COLORS[0]).id;
+  ui.modal({
+    title: 'Nuova area',
+    ok: 'Crea area',
+    body: `<div class="fgrid">${ui.fText('name', 'Nome', '', { req: true, af: true, ph: 'Es. DIDATTICA', hint: 'Breve, come NEEDLE o DOMOTEK' })}${ui.fText('desc', 'Di cosa si occupa', '', { ph: 'Facoltativo' })}
+      <div class="field full"><span>Colore</span><div class="swatches">${U.AREA_COLORS.map((c) => `<label class="sw"><input type="radio" name="color" value="${c.id}" ${c.id === first ? 'checked' : ''}><i style="--c:${c.light};--cd:${c.dark}"></i><span>${esc(c.name)}${used.has(c.id) ? ' <small class="faint">(già usato)</small>' : ''}</span></label>`).join('')}</div></div></div>
+      <p class="small faint" style="margin:10px 0 0">La nuova area parte con quota 0% negli obiettivi: la cambi da Impostazioni → Obiettivi per area.</p>`,
+    onOk: (f) => {
+      const name = (f.elements.name.value || '').trim();
+      if (!name) throw new Error("Scrivi il nome dell'area");
+      if (U.AREA_IDS.some((a) => U.norm(AREAS[a].name) === U.norm(name))) throw new Error('Esiste già un\'area con questo nome');
+      const color = f.querySelector('input[name=color]:checked')?.value || first;
+      const id = 'a' + U.uid().replace(/[^a-z0-9]/gi, '').slice(0, 7).toLowerCase();
+      const s = store.settings();
+      const areas = [...(s.areas || []), { id, name: name.toUpperCase(), desc: (f.elements.desc.value || '').trim(), color }];
+      U.setAreas(areas);
+      ui.areaStyles();
+      store.setSettings({ areas, split: { ...(s.split || {}), [id]: 0 } });
+      ui.toast(`Area ${name.toUpperCase()} creata`);
+      done?.(id);
+    },
+  });
 }
 
 export function openTask(id, defaults = {}) {
@@ -98,7 +211,7 @@ export function openTask(id, defaults = {}) {
     ${ui.fText('title', 'Attività', t.title, { full: true, req: true, af: !id, ph: 'Cosa devi fare' })}
     ${ui.fTextarea('notes', 'Note', t.notes, { rows: 2, ph: 'Prossima azione, dettagli…' })}
     ${ui.fProject('project', 'Progetto', t.project)}
-    ${ui.fText('client', 'Cliente', t.client, { list: 'tcli-list', ph: store.get('projects', t.project)?.client || 'Facoltativo', hint: 'Se lo lasci vuoto vale quello del progetto' })}
+    ${ui.fClient('client', 'Cliente', t.client, { noneLabel: 'Nessuno · vale quello del progetto' })}
     ${ui.fText('fase', 'Fase', t.fase, { list: 'fasi-list', ph: 'Es. Progetto definitivo' })}
     ${ui.fDate('due', 'Scadenza', t.due)}
     ${ui.fText('time', 'Ora (facoltativa)', t.time, { type: 'time' })}
@@ -108,7 +221,7 @@ export function openTask(id, defaults = {}) {
     ${ui.fSelect('rec', 'Ripetizione', t.rec || '', U.RECURRENCE.map((p) => [p.id, p.name]))}
     ${ui.fArea('area', 'Area (se senza progetto)', t.area)}
     ${id ? `<div class="field"><span>Tempo effettivo</span><div class="num" style="padding:7px 0">${fmtMin(calc.taskTime(store.state())[id] || 0)}</div></div>` : ''}
-  </div><datalist id="fasi-list">${fasiOf(t.project).map((f) => `<option value="${esc(f)}">`).join('')}</datalist><datalist id="tcli-list">${clientNames().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+  </div><datalist id="fasi-list">${fasiOf(t.project).map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
   ${id ? `<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="timer">${ui.icon('play')}Avvia timer</button><button type="button" class="btn sm" data-act="time">${ui.icon('clock')}Registra ore</button><span style="flex:1"></span><button type="button" class="btn sm danger" data-act="del">${ui.icon('trash')}Elimina</button></div>` : ''}`;
   ui.modal({
     title: id ? 'Attività' : 'Nuova attività',

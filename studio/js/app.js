@@ -19,7 +19,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -253,6 +253,9 @@ function draw() {
     return;
   }
   ctxCache = null;
+  // aree create da te (arrivano anche dalla sincronizzazione)
+  U.setAreas(store.settings().areas);
+  ui.areaStyles();
   const n = NAV.find((x) => x.id === route) || NAV[0];
   document.getElementById('nav').innerHTML = navHtml();
   document.getElementById('title').textContent = n.name;
@@ -380,6 +383,8 @@ function authReturn() {
 async function boot() {
   const authMsg = authReturn();
   await store.init();
+  U.setAreas(store.settings().areas);
+  ui.areaStyles();
   shell();
   ui.initTips();
   Prog.setCtxGetter(() => buildCtx());

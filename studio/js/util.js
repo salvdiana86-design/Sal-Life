@@ -10,6 +10,32 @@ export const AREAS = {
   dianica: { id: 'dianica', name: 'DIANICA', full: 'DIANICA – Architettura', short: 'Dianica' },
 };
 export const AREA_IDS = ['needle', 'domotek', 'dianica'];
+const BASE_IDS = [...AREA_IDS];
+// Colori per le aree aggiunte da te (verificati per il daltonismo insieme ai tre di base)
+export const AREA_COLORS = [
+  { id: 'blu', name: 'Blu', light: '#2563C9', dark: '#5B8EF0' },
+  { id: 'magenta', name: 'Magenta', light: '#9C2F86', dark: '#C24F9E' },
+  { id: 'acqua', name: 'Verde acqua', light: '#009A91', dark: '#3FCBC2' },
+];
+// Aggiorna AREAS e AREA_IDS con le aree create da te (salvate nelle impostazioni).
+// Gli oggetti restano gli stessi, così tutto il resto del codice li vede subito.
+let areasKey = '';
+export function setAreas(custom = []) {
+  const key = JSON.stringify(custom);
+  if (key === areasKey) return false;
+  areasKey = key;
+  for (const k of Object.keys(AREAS)) if (!BASE_IDS.includes(k)) delete AREAS[k];
+  AREA_IDS.length = 0;
+  AREA_IDS.push(...BASE_IDS);
+  for (const a of custom || []) {
+    if (!a?.id || !a.name || AREAS[a.id]) continue;
+    const short = a.name.charAt(0).toUpperCase() + a.name.slice(1).toLowerCase();
+    AREAS[a.id] = { id: a.id, name: a.name.toUpperCase(), full: a.desc ? `${a.name.toUpperCase()} – ${a.desc}` : a.name.toUpperCase(), short, color: a.color, custom: true };
+    AREA_IDS.push(a.id);
+  }
+  return true;
+}
+export const areaName = (id) => AREAS[id]?.name || '';
 
 export const PROJECT_STATUS = [
   { id: 'da_avviare', name: 'Da avviare' },

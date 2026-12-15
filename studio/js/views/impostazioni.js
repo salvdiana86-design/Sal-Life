@@ -101,8 +101,8 @@ export function render(root, ctx) {
     <p class="small faint" style="margin:10px 0 0">Da Notion: menu ••• del database → Esporta → CSV. Per riportare le attività in Notion: ••• → Unisci con CSV. Ogni scheda progetto ha anche “Copia scheda per Notion”. Nei collegamenti del progetto puoi incollare link a pagine Notion.</p>
   </section>
 
-  <section class="card"><h3>${ui.icon('flag')} Obiettivi per area<span class="grow"></span><button class="btn sm primary" data-act="targets">Modifica</button></h3>
-    <div class="mstats" style="margin-bottom:8px">${AREA_IDS.map((a) => `<div class="mstat"><span><i class="dot ${a}"></i> ${esc(AREAS[a].name)}</span><b>${U.fmtNum(st.settings.split[a])}%</b><small>${U.fmtEur0(((Number(st.settings.targetNet) || 0) * (Number(st.settings.split[a]) || 0)) / 100)} al mese</small></div>`).join('')}</div>
+  <section class="card"><h3>${ui.icon('flag')} Aree e obiettivi<span class="grow"></span><button class="btn sm" data-act="newarea">${ui.icon('plus')} Nuova area</button><button class="btn sm primary" data-act="targets">Modifica quote</button></h3>
+    <div class="mstats" style="margin-bottom:8px">${AREA_IDS.map((a) => `<div class="mstat"><span><i class="dot ${a}"></i> ${esc(AREAS[a].name)}</span><b>${U.fmtNum(Number(st.settings.split[a]) || 0)}%</b><small>${U.fmtEur0(((Number(st.settings.targetNet) || 0) * (Number(st.settings.split[a]) || 0)) / 100)} al mese</small></div>`).join('')}</div>
     <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. Obiettivi, parametri fiscali e confronti sono in <a href="#obiettivi">Obiettivi e strategia</a>.</p>
   </section>
 
@@ -273,6 +273,7 @@ function bind(root, ctx) {
   act('np', () => IO.downloadText(IO.notionProjectsCSV(), `Progetti per Notion ${U.today()}.csv`));
   // Obiettivi
   act('targets', () => F.openTargets());
+  act('newarea', () => F.newArea());
   // Dati
   act('xlsx', () => IO.exportExcel().catch((e) => ui.toast(e.message)));
   root.querySelectorAll('[data-csvout]').forEach((b) => b.addEventListener('click', () => IO.downloadText(IO.tableCSV(b.dataset.csvout), `${IO.TABLES[b.dataset.csvout].name} ${U.today()}.csv`)));

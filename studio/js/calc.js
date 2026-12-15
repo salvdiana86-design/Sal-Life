@@ -185,7 +185,7 @@ export function entryArea(st, e) {
   return e.area || st.projects[e.project]?.area || st.projects[st.tasks[e.task]?.project]?.area || st.tasks[e.task]?.area || st.opps?.[e.opp]?.area || '';
 }
 export function timeStats(st, range, area) {
-  const res = { min: 0, bill: 0, dev: 0, byArea: { domotek: 0, needle: 0, dianica: 0, '': 0 }, byDay: {}, entries: [] };
+  const res = { min: 0, bill: 0, dev: 0, byArea: Object.fromEntries([...AREA_IDS.map((a) => [a, 0]), ['', 0]]), byDay: {}, entries: [] };
   for (const e of Object.values(st.time)) {
     if (!inRange(e.date, range)) continue;
     const a = entryArea(st, e);
