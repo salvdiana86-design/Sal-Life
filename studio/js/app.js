@@ -20,7 +20,7 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.7.1-atlas.2';
+const VERSION = '1.7.1-atlas.3';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
