@@ -1,3 +1,5 @@
+import { chooseMail, chooseEvent } from '../atlas-sources.js';
+import { askAtlas } from '../sync.js';
 import * as store from '../store.js';
 import * as ui from '../ui.js';
 import * as U from '../util.js';
@@ -33,7 +35,7 @@ export function brief(job) {
 function create(area,request='',opp=null) {
   const projects=ui.projectOptions('').filter(([id])=>!id||area==='all'||store.get('projects',id)?.area===area);
   ui.modal({title:'Prepara incarico',ok:'Salva bozza',body:'<div class="fgrid">'+
-    ui.fTextarea('request','Cosa vuoi affidare ad ATLAS?',request,{rows:4,ph:'Confronta il preventivo con il computo e segnala le differenze…'})+
+    ui.fTextarea('request','Cosa vuoi affidare ad ATLAS?',request,{rows:request.length>200?10:4,ph:'Confronta il preventivo con il computo e segnala le differenze…'})+
     ui.fSelect('area','Area',area==='all'?'':area,[['','Scegli area'],...U.AREA_IDS.map(id=>[id,label(id)])],{req:true})+
     (opp?'':ui.fSelect('project','Progetto', '',projects))+'</div>',onOk:f=>{
       const v=ui.readForm(f);
@@ -42,7 +44,7 @@ function create(area,request='',opp=null) {
       if(linked?.area&&linked.area!==v.area) throw Error('Scegli l’area del progetto o dell’opportunità.');
       filter='active';
       store.put('atlas',{request:v.request,area:v.area,project:v.project||'',opp:opp?.id||'',status:'draft',history:[]});
-      ui.toast('Bozza salvata. Aprila per copiare la richiesta.');
+      ui.toast('Bozza salvata. Aprila per verificare il testo e avviare ATLAS.');
     }});
 }
 export function change(job,status,result=''){
@@ -53,6 +55,33 @@ export function change(job,status,result=''){
   if(status==='review'&&job.status!=='done'&&!value)throw Error('Inserisci il risultato.');
   return store.patch('atlas',job.id,{status,result:value||job.result||'',history:[...(job.history||[]),{status,at:Date.now(),...(value?{result:value}:{})}]});
 }
+const running=new Set();
+function runAI(j,closeParent){
+  if(running.has(j.id))return ui.toast('Elaborazione già in corso.');
+  ui.modal({title:'Verifica prima di inviare',ok:'Invia a OpenAI',body:
+    '<p>Solo il testo qui sotto passa da Supabase a OpenAI. Rimuovi i dati riservati. La chiamata API può comportare costi. Il risultato torna in Regia per la tua verifica.</p>'+
+    ui.fTextarea('prompt','Testo modificabile',brief(j),{rows:10}),
+    onOk:async form=>{
+      const prompt=ui.readForm(form).prompt;
+      if(!prompt||prompt.length>12000)throw Error('Usa da 1 a 12.000 caratteri.');
+      if(store.get('atlas',j.id)?.u!==j.u)throw Error('Incarico aggiornato. Riaprilo.');
+      if(running.has(j.id))throw Error('Elaborazione già in corso.');
+      running.add(j.id);
+      const button=form.querySelector('[type=submit]');
+      button.textContent='Elaborazione…';
+      try{
+        const result=await askAtlas(prompt);
+        if(store.get('atlas',j.id)?.u!==j.u){
+          ui.modal({title:'Incarico modificato · risposta non salvata',body:ui.fTextarea('output','Copia il risultato prima di chiudere',result,{rows:10}),ok:'Chiudi'});
+          return;
+        }
+        filter='review';
+        change(j,'review',result);
+        closeParent();
+        ui.toast('Risultato salvato in Da verificare.');
+      }finally{running.delete(j.id);button.textContent='Invia a OpenAI'}
+    }});
+}
 function detail(j) {
   const edit=['draft','sent'].includes(j.status);
   const primary={draft:'Segna come affidato',sent:'Salva per verifica',review:'Approva risultato',done:'Riapri verifica'};
@@ -60,15 +89,18 @@ function detail(j) {
   const previous=j.history.filter(h=>h.result).slice(0,-1);
   ui.modal({title:states[j.status]+' · '+label(j.area),ok:primary[j.status],cancel:'Chiudi',
     body:'<div class="fgrid">'+ui.fTextarea('prompt','Richiesta da copiare',brief(j),{rows:5})+
-      '<div class="full" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-copy>Copia richiesta</button><a class="btn" href="'+chatLink()+'" target="_blank" rel="noopener noreferrer">Apri chat ATLAS</a></div>'+
-      (j.status==='draft'?'<p class="full">Incolla la richiesta in chat, allega i file necessari e inviala prima di segnare l’incarico come affidato.</p>':'')+
+      (edit?'<button type="button" class="btn primary full" data-ai>Elabora con ATLAS</button>':'')+
+    '<div class="full" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-copy>Copia richiesta</button><a class="btn" href="'+chatLink()+'" target="_blank" rel="noopener noreferrer">Apri chat ATLAS</a></div>'+
+      (j.status==='draft'?'<p class="full">Se usi la chat esterna, segna come affidato solo dopo aver inviato la richiesta.</p>':'')+
       (j.result?'<div class="full" style="white-space:pre-wrap;overflow-wrap:anywhere"><b>'+(edit?'Ultimo risultato':'Risultato')+'</b>\n'+esc(j.result)+'</div>':'')+
       (previous.length?'<details class="full"><summary>Versioni precedenti</summary>'+previous.map(h=>'<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(h.result)+'</p>').join('')+'</details>':'')+
       (edit?ui.fTextarea('result','Incolla il risultato della chat','',{rows:4}):'')+
       (back?'<button class="btn" type="submit" data-back>Riporta in bozza</button>':'')+
       (j.status==='draft'?'<button type="submit" class="btn" data-ready>Salva risultato per verifica</button>':'')+
       (edit?'<button class="btn" type="button" data-remove>Elimina incarico</button>':'')+'</div>',
-    onOpen:f=>{
+    onOpen:(f,close)=>{
+      const ai=f.querySelector('[data-ai]');
+      if(ai)ai.onclick=()=>runAI(j,close);
       f.addEventListener('submit',e=>{f.atlasAction=e.submitter},true);
       const field=f.elements.namedItem('prompt');field.readOnly=true;
       f.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(field.value);ui.toast('Richiesta copiata')}catch{field.focus();field.select();ui.toast('Testo selezionato. Usa Copia.')}};
@@ -102,13 +134,20 @@ export function render(root,ctx){
   @media(max-width:850px){.atlasdesk{grid-template-columns:minmax(0,1fr)}}
   </style><div class="atlasdesk">
   <div class="card compose"><h2>Nuovo incarico</h2>
-  <div class="bar"><button class="btn primary" data-new>Scrivi una richiesta</button><a class="btn" href="${chatLink()}" target="_blank" rel="noopener noreferrer">Apri chat ATLAS</a><button class="btn" data-config>Imposta link chat</button></div>
-  <p>Regia prepara la richiesta e conserva i risultati. Invio e risposta passano dalla chat, con copia e incolla.</p>
+  <div class="bar"><button class="btn primary" data-new>Scrivi una richiesta</button><button type="button" class="btn" data-mail>Da Gmail</button><button type="button" class="btn" data-event>Da Calendar</button><a class="btn" href="${chatLink()}" target="_blank" rel="noopener noreferrer">Apri chat ATLAS</a><button class="btn" data-config>Imposta link chat</button></div>
+  <p>Scegli una fonte e rivedi il testo prima di salvarlo in Regia. Per ricevere il risultato qui, apri la bozza e scegli Elabora con ATLAS. Richiede il servizio IA configurato.</p>
   <div class="bar">${[['Preventivo','Controlla il preventivo rispetto al computo.'],['Bando','Valuta questo bando e indicami se conviene partecipare.'],['Contratto','Controlla il contratto e le differenze rispetto all’offerta.']].map(([l,q])=>`<button class="chip" data-template="${esc(q)}">${l}</button>`).join('')}</div></div>
   <div class="card"><h2>Incarichi</h2><div class="bar" style="margin-bottom:14px">${Object.entries({active:'Aperti',...states}).map(([id,name])=>`<button class="chip ${filter===id?'on':''}" aria-pressed="${filter===id}" data-filter="${id}">${name} · ${visible(id).length}</button>`).join('')}</div>
-  ${rows.map((j,i)=>`<button class="entry" data-job="${i}"><small>${esc([label(j.area),states[j.status],store.get('projects',j.project)?.name,store.get('opps',j.opp)?.name].filter(Boolean).join(' · '))}</small><b>${esc(j.request)}</b></button>`).join('')||'<p>Nessun incarico in questa vista.</p>'}</div>
+  ${rows.map((j,i)=>`<button class="entry" data-job="${i}"><small>${esc([label(j.area),states[j.status],store.get('projects',j.project)?.name,store.get('opps',j.opp)?.name].filter(Boolean).join(' · '))}</small><b>${esc(j.request.slice(0,150))+(j.request.length>150?'…':'')}</b></button>`).join('')||'<p>Nessun incarico in questa vista.</p>'}</div>
   <div class="card"><h2>Opportunità aperte · ${opps.length}</h2><div class="bar"><button class="btn sm" data-import>Importa JSON</button><a class="btn sm" href="#opportunita">Tutte le opportunità</a></div><p>Dal registro di Regia, in ordine di scadenza.</p>
   ${opps.slice(0,6).map((o,i)=>`<button class="entry" data-opp="${i}"><small>${esc(label(o.area))} · ${o.due?esc(U.fmtDate(o.due)):'Senza scadenza'}</small><b>${esc(o.name)}</b></button><button class="btn sm" style="margin-bottom:14px" data-eval="${i}">Prepara valutazione</button>`).join('')||'<p>Nessuna opportunità aperta.</p>'}</div></div>`;
+  for(const [key,pick] of [['mail',chooseMail],['event',chooseEvent]]){
+    const button=root.querySelector('[data-'+key+']');
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{await pick(text=>create(area,text))}catch(e){ui.toast(e.message)}finally{button.disabled=false}
+    };
+  }
   root.querySelector('[data-config]').onclick=()=>configure(ctx);
   root.querySelector('[data-new]').onclick=()=>create(area);
   root.querySelector('[data-import]').onclick=atlasImport;
