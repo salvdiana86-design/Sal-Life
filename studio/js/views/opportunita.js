@@ -327,7 +327,7 @@ function atlasPreview(text, existing) {
   const duplicate=existing.some(o=>(norm(o.name)===norm(name)&&norm(o.ente)===norm(ente))||(o.links||[]).some(l=>l.url===u.href));
   return {name,ente,nextAction,due,atlasSource:u.href,duplicate};
 }
-function atlasImport(){
+export function atlasImport(){
   const input=document.createElement('input');
   input.type='file'; input.accept='.json,application/json';
   input.onchange=async()=>{
