@@ -9,6 +9,7 @@ import * as F from './forms.js';
 import * as D from './demo.js';
 import * as Ch from './charts.js';
 import { migrateTaskClients } from './io.js';
+import * as Atlas from './views/atlas.js';
 import * as Dash from './views/dashboard.js';
 import * as Prog from './views/progetti.js';
 import * as Att from './views/attivita.js';
@@ -19,11 +20,12 @@ import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.7.1-atlas.3';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
   { id: 'dashboard', name: 'Dashboard', icon: 'dashboard', view: Dash, filters: true },
+  { id: 'atlas', name: 'Ufficio ATLAS', icon: 'kanban', view: Atlas, area: true },
   { id: 'progetti', name: 'Progetti e commesse', icon: 'folder', view: Prog, area: true },
   { id: 'attivita', name: 'Attività e scadenze', icon: 'check', view: Att, area: true },
   { id: 'clienti', name: 'Clienti e collaboratori', icon: 'users', view: Cli, area: true },
@@ -158,6 +160,10 @@ function navHtml() {
     let cnt = '';
     if (n.id === 'attivita' && (late || todayN)) cnt = `<span class="cnt ${late ? 'alert' : ''}" title="${late} scadute, ${todayN} oggi">${late + todayN}</span>`;
     if (n.id === 'economia' && un) cnt = `<span class="cnt" title="Incassi di Netto da assegnare a una commessa">${un}</span>`;
+    if (n.id === 'atlas') {
+      const count = Object.values(st.atlas).filter(j => j.status === 'review' && (F_.area === 'all' || F_.area === j.area)).length;
+      if (count) cnt = `<span class="cnt" title="Risultati da verificare">${count}</span>`;
+    }
     if (n.id === 'clienti') {
       const f = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.today()).length;
       if (f) cnt = `<span class="cnt" title="Follow-up da fare">${f}</span>`;

@@ -49,7 +49,7 @@ export function render(root, ctx) {
     .join('')}</div>
     ${V.view === 'tabella' ? `<div class="seg">${[['aperte', 'Aperte'], ['chiuse', 'Chiuse'], ['tutte', 'Tutte']].map(([k, l]) => `<button data-show="${k}" class="${V.show === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
     <div class="search" style="width:220px">${ui.icon('search')}<input class="ctl" placeholder="Cerca opportunità o ente" value="${esc(V.q)}" data-q></div><span class="grow"></span>
-    <button class="btn primary" data-act="new">${ui.icon('plus')}Opportunità</button></div>
+    <button class="btn" data-act="atlas">Importa da ATLAS</button><button class="btn primary" data-act="new">${ui.icon('plus')}Opportunità</button></div>
   <div data-body></div>`;
   const body = root.querySelector('[data-body]');
   if (!Object.keys(st.opps).length) body.innerHTML = `<div class="card empty"><b>Sviluppa il business, non solo gli incarichi</b>Registra bandi, gare, affidamenti, richieste di preventivo, finanziamenti, partenariati e idee progettuali. Quando ne acquisisci una, diventa un progetto con un tocco.</div>`;
@@ -103,6 +103,7 @@ function bind(root, ctx) {
   root.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => ((V.show = b.dataset.show), ctx.rerender())));
   root.querySelectorAll('th[data-sort]').forEach((th) => th.addEventListener('click', () => (ui.toggleSort(V.sort, th.dataset.sort), ctx.rerender())));
   root.querySelectorAll('[data-o]').forEach((b) => b.addEventListener('click', () => openOpp(b.dataset.o)));
+  root.querySelector('[data-act=atlas]').onclick = atlasImport;
   root.querySelector('[data-act=new]').onclick = () => newOpp();
   const q = root.querySelector('[data-q]');
   q.addEventListener(
@@ -153,13 +154,13 @@ export function newOpp(defaults = {}) {
     body: `<div class="fgrid">${ui.fText('name', 'Nome', defaults.name, { req: true, af: true, full: true, ph: 'Es. Bando rigenerazione piazza del mercato' })}
       ${ui.fSelect('kind', 'Tipo', defaults.kind || 'bando', U.OPP_KINDS.map((x) => [x.id, x.name]))}${ui.fArea('area', 'Area', defaults.area || '')}
       ${ui.fText('ente', 'Ente o cliente', defaults.ente, { list: 'opp-ente' })}${ui.fEur('amount', 'Importo potenziale del tuo incarico', defaults.amount)}
-      ${ui.fDate('due', 'Scadenza', defaults.due, { hint: 'Es. termine di presentazione del bando' })}${ui.fText('nextAction', 'Prossima azione', '', { ph: 'Il prossimo passo concreto' })}</div>
-      <datalist id="opp-ente">${contacts.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>`,
+      ${ui.fDate('due', 'Scadenza', defaults.due, { hint: 'Es. termine di presentazione del bando' })}${ui.fText('nextAction', 'Prossima azione', defaults.nextAction || '', { ph: 'Il prossimo passo concreto' })}</div>
+      ${defaults.atlasSource ? '<p style="overflow-wrap:anywhere;grid-column:1/-1">Bozza ATLAS · Verifica area, tipo, scadenza e compenso prima di creare. Fonte · <a target="_blank" rel="noopener noreferrer" href="'+esc(defaults.atlasSource)+'">'+esc(defaults.atlasSource)+'</a></p>' : ''}<datalist id="opp-ente">${contacts.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>`,
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.name) throw new Error("Dai un nome all'opportunità");
       const c = contacts.find((x) => U.norm(x.name) === U.norm(v.ente));
-      const o = store.put('opps', { ...v, contact: defaults.contact || c?.id || '', stage: 'individuata', prob: 10, links: [], log: [{ id: U.uid(), d: today(), t: 'Opportunità individuata' }] });
+      const o = store.put('opps', { ...v, contact: defaults.contact || c?.id || '', stage: 'individuata', prob: 10, links: defaults.atlasSource ? [{id:U.uid(),label:'Fonte ATLAS',url:defaults.atlasSource}] : [], log: [{ id: U.uid(), d: today(), t: 'Opportunità individuata' }] });
       setTimeout(() => openOpp(o.id), 50);
     },
   });
@@ -304,3 +305,39 @@ export function openOpp(id) {
   });
 }
 void AREAS;
+
+
+
+function atlasPreview(text, existing) {
+  if(text.length > 16000) throw Error('File troppo grande');
+  const p=JSON.parse(text);
+  if(p?.schema!=='atlas.regia.1') throw Error('Formato ATLAS non riconosciuto');
+  const get=(k,max=240)=>{
+    const value=p[k]??'';
+    if(typeof value!=='string'||value.length>max||/[<>\u0000-\u001f]/.test(value)) throw Error('Campo non valido · '+k);
+    return value.trim();
+  };
+  const name=get('name'), ente=get('ente'), nextAction=get('nextAction',500);
+  if(!name||!ente||!nextAction) throw Error('Indica nome, ente e prossima azione');
+  const u=new URL(get('source',1500));
+  if(u.protocol!=='https:'||u.username||u.password) throw Error('Serve una fonte HTTPS senza credenziali');
+  const due=get('due',10);
+  if(due&&(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due)) throw Error('Scadenza non valida');
+  const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const duplicate=existing.some(o=>(norm(o.name)===norm(name)&&norm(o.ente)===norm(ente))||(o.links||[]).some(l=>l.url===u.href));
+  return {name,ente,nextAction,due,atlasSource:u.href,duplicate};
+}
+export function atlasImport(){
+  const input=document.createElement('input');
+  input.type='file'; input.accept='.json,application/json';
+  input.onchange=async()=>{
+    const file=input.files[0]; if(!file)return;
+    try{
+      if(file.size>32000)throw Error('File troppo grande');
+      const p=atlasPreview(await file.text(),store.list('opps'));
+      if(p.duplicate&&!confirm('Possibile doppione per nome e ente o per fonte. Aprire comunque la bozza?'))return;
+      newOpp(p);
+    }catch(e){alert('Proposta non aperta. '+e.message)}
+  };
+  input.click();
+}

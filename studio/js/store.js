@@ -2,7 +2,7 @@
 // Ogni record ha id, c (creato) e u (ultima modifica, ms): servono alla sincronizzazione.
 import { uid, DEFAULT_CATS } from './util.js';
 
-export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links', 'contacts', 'opps', 'goals'];
+export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links', 'contacts', 'opps', 'goals', 'atlas'];
 const DB_NAME = 'studio-gestionale';
 const KEY = 'state';
 
@@ -16,6 +16,7 @@ export function emptyState() {
     links: {}, // abbinamenti dei movimenti di Netto Pro: id Netto → { project, area, ignore }
     contacts: {}, // CRM: clienti, enti, imprese, professionisti, partner
     opps: {}, // opportunità, bandi e gare
+    atlas: {},
     goals: {}, // obiettivi mensili, trimestrali e annuali
     settings: {
       u: 0,

@@ -323,3 +323,16 @@ export async function start() {
   });
   tick();
 }
+
+// L’unico dato di lavoro inviato alla funzione è l’anteprima confermata.
+export async function askAtlas(prompt) {
+  const c=client();
+  if(!(await c.auth.getSession()).data.session) throw Error('Accedi alla sincronizzazione di Regia per usare ATLAS.');
+  const {data,error}=await c.functions.invoke('atlas',{body:{prompt}});
+  if(error){
+    const status=error.context?.status;
+    throw Error(({401:'Accedi di nuovo a Regia.',403:'Account non abilitato ad ATLAS.',429:'Limite raggiunto. Riprova più tardi.',502:'Servizio IA non disponibile. Verifica il modello e il credito API.'})[status]||'Verifica connessione e configurazione della funzione atlas su Supabase.');
+  }
+  if(!data?.result?.trim())throw Error('Risposta assente. La bozza resta disponibile.');
+  return data.result;
+}
