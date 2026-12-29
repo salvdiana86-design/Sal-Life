@@ -110,13 +110,7 @@ export function logContact(id) {
   ui.modal({
     title: `Contatto con ${c.name}`,
     ok: 'Registra',
-    body: `<div class="fgrid">${ui.fDate('d', 'Data', today())}${ui.fSelect('k', 'Tipo', 'telefonata', [
-      ['telefonata', 'Telefonata'],
-      ['email', 'Email'],
-      ['incontro', 'Incontro'],
-      ['messaggio', 'Messaggio'],
-      ['altro', 'Altro'],
-    ])}${ui.fTextarea('t', 'Com’è andata', '', { rows: 3 })}
+    body: `<div class="fgrid">${ui.fDate('d', 'Data', today())}${ui.fSelect('k', 'Tipo', 'telefonata', U.CHANNELS)}${ui.fTextarea('t', 'Com’è andata', '', { rows: 3 })}
       ${ui.fSelect('next', 'Prossimo follow-up', '14', [
         ['', 'Nessuno'],
         ['7', 'Tra una settimana'],
@@ -134,8 +128,11 @@ export function logContact(id) {
 }
 
 let tab = 'scheda';
+let lastOpened = '';
 export function openContact(id) {
   if (!store.get('contacts', id)) return;
+  if (id !== lastOpened) tab = 'scheda'; // un altro contatto si apre sempre dalla scheda
+  lastOpened = id;
   ui.openDrawer((el, d) => {
     d.ctx = () => F.ctx();
     const draw = () => {
@@ -156,16 +153,23 @@ export function openContact(id) {
       const stats = `<div class="mstats"><div class="mstat"><span>Ultimo contatto</span><b>${c.lastContact ? fmtDateShort(c.lastContact) : '—'}</b></div><div class="mstat"><span>Prossimo follow-up</span><b class="${c.nextFollow && c.nextFollow < today() ? 'late-t' : ''}">${c.nextFollow ? fmtDateShort(c.nextFollow) : '—'}</b></div><div class="mstat"><span>Incassato</span><b>${fmtEur0(l.incassato)}</b><small>${l.crediti ? 'da incassare ' + fmtEur0(l.crediti) : ''}</small></div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="btn primary sm" data-act="log">${ui.icon('ok')}Registra un contatto</button>${c.phone ? `<a class="btn sm" href="tel:${esc(c.phone.replace(/\s/g, ''))}">Chiama ${esc(c.phone)}</a>` : ''}${c.email ? `<a class="btn sm" href="mailto:${esc(c.email)}">Scrivi a ${esc(c.email)}</a>` : ''}${U.safeUrl(c.web) ? `<a class="btn sm" href="${esc(U.safeUrl(c.web))}" target="_blank" rel="noopener">Sito</a>` : ''}</div>`;
       if (tab === 'scheda') {
-        b.innerHTML = `${stats}<form class="fgrid" data-form>${ui.fSelect('type', 'Tipologia', c.type, U.CONTACT_TYPES.map((x) => [x.id, x.name]))}${ui.fText('ref', 'Referente', c.ref)}${ui.fText('phone', 'Telefono', c.phone, { type: 'tel' })}${ui.fText('email', 'Email', c.email, { type: 'email' })}${ui.fText('web', 'Sito web', c.web, { ph: 'https://' })}${ui.fText('geo', 'Area geografica', c.geo)}${ui.fDate('lastContact', 'Ultimo contatto', c.lastContact)}${ui.fDate('nextFollow', 'Prossimo follow-up', c.nextFollow)}
+        const isPerson = (x) => (x.kind || (['privato', 'candidato', 'professionista'].includes(x.type) ? 'persona' : 'organizzazione')) === 'persona';
+        const orgs = Object.values(ctx.st.contacts).filter((x) => x.id !== id && !isPerson(x) && !x.demo).sort((a, b2) => a.name.localeCompare(b2.name, 'it'));
+        const people = Object.values(ctx.st.contacts).filter((x) => x.org === id);
+        b.innerHTML = `${stats}<form class="fgrid" data-form>${ui.fSelect('type', 'Tipologia', c.type, U.CONTACT_TYPES.map((x) => [x.id, x.name]))}${ui.fSelect('kind', 'È una', isPerson(c) ? 'persona' : 'organizzazione', U.CONTACT_KINDS.map((x) => [x.id, x.name]))}
+          ${isPerson(c) ? ui.fSelect('org', 'Lavora per', c.org || '', [['', '—'], ...orgs.map((x) => [x.id, x.name])]) : ''}${ui.fText('ref', 'Referente', c.ref)}${ui.fText('phone', 'Telefono', c.phone, { type: 'tel' })}${ui.fText('email', 'Email', c.email, { type: 'email' })}${ui.fText('web', 'Sito web', c.web, { ph: 'https://' })}${ui.fText('linkedin', 'LinkedIn', c.linkedin, { ph: 'https://www.linkedin.com/in/…' })}${ui.fText('vat', 'P.IVA o codice fiscale', c.vat)}${ui.fText('geo', 'Area geografica', c.geo)}${ui.fText('tags', 'Etichette', (c.tags || []).join(', '), { ph: 'Separate da virgola' })}${ui.fDate('lastContact', 'Ultimo contatto', c.lastContact)}${ui.fDate('nextFollow', 'Prossimo follow-up', c.nextFollow)}
           <div class="field full"><span>Aree di attività</span><div style="display:flex;gap:16px;flex-wrap:wrap">${U.AREA_IDS.map((a) => `<label class="check"><input type="checkbox" name="area_${a}" data-t="bool" ${(c.areas || []).includes(a) ? 'checked' : ''}><i class="dot ${a}"></i><span>${esc(AREAS[a].name)}</span></label>`).join('')}</div></div>
-          ${ui.fTextarea('notes', 'Note', c.notes, { rows: 4 })}</form>`;
+          ${ui.fTextarea('notes', 'Note', c.notes, { rows: 4 })}</form>${people.length ? `<div class="section-title">Persone di ${esc(c.name)}</div><div class="tasks">${people.map((x) => `<button class="task" data-person="${x.id}" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;grid-template-columns:16px minmax(0,1fr)">${ui.icon('users', 'faint')}<span class="tt"><span>${esc(x.name)}</span><span class="meta"><span>${esc([x.ref, x.email || x.phone].filter(Boolean).join(' · '))}</span></span></span></button>`).join('')}</div>` : ''}${c.src === 'atlas' ? '<p class="small faint">Creato da una proposta di ATLAS.</p>' : ''}`;
         ui.autosave(
           b.querySelector('[data-form]'),
           (v) => {
             const areas = U.AREA_IDS.filter((a) => v['area_' + a]);
             for (const a of U.AREA_IDS) delete v['area_' + a];
+            const tags = String(v.tags || '').split(',').map((x) => x.trim()).filter(Boolean);
+            const kindChanged = v.kind !== (isPerson(store.get('contacts', id)) ? 'persona' : 'organizzazione');
             d.silent = true;
-            store.patch('contacts', id, { ...v, areas });
+            store.patch('contacts', id, { ...v, tags, areas });
+            if (kindChanged) setTimeout(draw, 0);
           },
           el.querySelector('[data-saved]')
         );
@@ -183,12 +187,13 @@ export function openContact(id) {
           <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sm" data-act="newopp">${ui.icon('plus')}Opportunità con ${esc(c.name)}</button></div>`;
       } else {
         const log = (c.log || []).slice().sort((a, b2) => b2.d.localeCompare(a.d));
-        b.innerHTML = `${stats}${log.length ? `<div class="log">${log.map((x) => `<div class="le note"><small>${fmtDate(x.d)} · ${esc(x.k)} · <button class="btn sm ghost" style="height:auto;padding:0 4px" data-dellog="${esc(x.id)}">elimina</button></small>${esc(x.t || '').replace(/\n/g, '<br>') || '<span class="faint">senza note</span>'}</div>`).join('')}</div>` : '<div class="empty small">Nessun contatto registrato. Usa “Registra un contatto”.</div>'}`;
+        b.innerHTML = `${stats}${log.length ? `<div class="log">${log.map((x) => `<div class="le note"><small>${fmtDate(x.d)} · ${esc(U.CHANNELS.find(([k]) => k === x.k)?.[1] || x.k)}${x.src === 'atlas' ? ' · da ATLAS' : ''}${x.opp && ctx.st.opps[x.opp] ? ' · ' + esc(ctx.st.opps[x.opp].name) : ''} · <button class="btn sm ghost" style="height:auto;padding:0 4px" data-dellog="${esc(x.id)}">elimina</button></small>${esc(x.t || '').replace(/\n/g, '<br>') || '<span class="faint">senza note</span>'}</div>`).join('')}</div>` : '<div class="empty small">Nessun contatto registrato. Usa “Registra un contatto”.</div>'}`;
       }
       el.querySelectorAll('[data-tab]').forEach((x) => x.addEventListener('click', () => ((tab = x.dataset.tab), draw())));
       el.querySelector('[data-act=close]').onclick = ui.closeDrawer;
       el.querySelector('[data-act=log]')?.addEventListener('click', () => logContact(id));
       el.querySelector('[data-act=newopp]')?.addEventListener('click', () => F.ctx().newOpp({ contact: id, ente: c.name, area: (c.areas || [])[0] || '' }));
+      el.querySelectorAll('[data-person]').forEach((x) => x.addEventListener('click', () => openContact(x.dataset.person)));
       el.querySelectorAll('[data-p]').forEach((x) => x.addEventListener('click', () => F.ctx().openProject(x.dataset.p, 'panoramica')));
       el.querySelectorAll('[data-o]').forEach((x) => x.addEventListener('click', () => F.ctx().openOpp(x.dataset.o)));
       el.querySelectorAll('[data-dellog]').forEach((x) =>

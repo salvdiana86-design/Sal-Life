@@ -1,0 +1,41 @@
+{
+  "format": "regia-atlas/1",
+  "agent": {
+    "id": "atlas",
+    "version": "1.0"
+  },
+  "createdAt": "2026-12-29T19:00:00+01:00",
+  "context": {
+    "exportedAt": "2026-12-29T18:30:00.000Z"
+  },
+  "proposals": [
+    {
+      "key": "esempio-20261229-001",
+      "type": "contact",
+      "fields": {
+        "name": "Fondazione Esempio per la Cultura",
+        "type": "culturale",
+        "kind": "organizzazione",
+        "email": "info@fondazione-esempio.it",
+        "web": "https://www.fondazione-esempio.it",
+        "areas": [
+          "needle"
+        ],
+        "tags": [
+          "cultura",
+          "possibile partner"
+        ],
+        "nextFollow": "2027-01-20",
+        "notes": "Finanzia progetti di rigenerazione con partner del terzo settore."
+      },
+      "reason": "Può essere il partner culturale richiesto dal bando rigenerazione borghi.",
+      "sources": [
+        {
+          "title": "Sito della fondazione",
+          "url": "https://www.fondazione-esempio.it/chi-siamo"
+        }
+      ],
+      "confidence": 0.7
+    }
+  ]
+}

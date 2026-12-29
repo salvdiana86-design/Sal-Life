@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://salvdiana86-design.github.io/Sal-Life/studio/atlas/regia-atlas-context.schema.json",
+  "title": "regia-atlas-context/1 — contesto esportato da Regia Pro per ATLAS",
+  "description": "Sola lettura. I campi vuoti sono omessi. Versioni successive possono aggiungere campi: ignora quelli che non conosci. Specifiche: https://salvdiana86-design.github.io/Sal-Life/studio/atlas/SPECIFICHE.md",
+  "type": "object",
+  "required": [
+    "format",
+    "app",
+    "exportedAt",
+    "levels",
+    "excluded",
+    "instructions",
+    "proposalFormat",
+    "enums",
+    "data"
+  ],
+  "properties": {
+    "format": {
+      "const": "regia-atlas-context/1"
+    },
+    "app": {
+      "const": "Regia Pro"
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "L1",
+          "L2"
+        ]
+      },
+      "minItems": 1,
+      "description": "L1 sempre; L2 se Salvatore ha incluso gli importi delle opportunità. L3 non è mai esportato."
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Cosa non è nel file."
+    },
+    "request": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "Facoltativo: la richiesta di Salvatore per questa sessione."
+    },
+    "instructions": {
+      "type": "string"
+    },
+    "proposalFormat": {
+      "type": "object"
+    },
+    "enums": {
+      "type": "object",
+      "properties": {
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "contactTypes": {
+          "type": "array"
+        },
+        "contactKinds": {
+          "type": "array"
+        },
+        "oppKinds": {
+          "type": "array"
+        },
+        "oppStages": {
+          "type": "array"
+        },
+        "taskStatus": {
+          "type": "array"
+        },
+        "priorities": {
+          "type": "array"
+        },
+        "projectStatus": {
+          "type": "array"
+        },
+        "channels": {
+          "type": "array"
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "entities",
+        "contacts",
+        "opportunities",
+        "projects",
+        "tasks"
+      ],
+      "properties": {
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "professionista",
+                  "srl",
+                  "aps",
+                  "associazione",
+                  "altro"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "attiva",
+                  "in_costituzione",
+                  "cessata"
+                ]
+              },
+              "defaultAreas": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "entity": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "contacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "org": {
+                "type": "string",
+                "description": "id del contatto organizzazione"
+              },
+              "interactions": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "d": {
+                      "type": "string",
+                      "description": "data"
+                    },
+                    "k": {
+                      "type": "string",
+                      "description": "canale"
+                    },
+                    "t": {
+                      "type": "string",
+                      "description": "resoconto (solo se le note sono incluse)"
+                    },
+                    "opp": {
+                      "type": "string",
+                      "description": "id opportunità"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "opportunities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "entity": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "description": "solo con L2"
+              },
+              "budget": {
+                "type": "number",
+                "description": "solo con L2"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "entity": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ]
+          }
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "moves"
+            ]
+          },
+          {
+            "required": [
+              "netto"
+            ]
+          },
+          {
+            "required": [
+              "tax"
+            ]
+          },
+          {
+            "required": [
+              "links"
+            ]
+          },
+          {
+            "required": [
+              "time"
+            ]
+          },
+          {
+            "required": [
+              "goals"
+            ]
+          },
+          {
+            "required": [
+              "settings"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -2,7 +2,7 @@
 // Ogni record ha id, c (creato) e u (ultima modifica, ms): servono alla sincronizzazione.
 import { uid, DEFAULT_CATS } from './util.js';
 
-export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links', 'contacts', 'opps', 'goals'];
+export const COLLS = ['projects', 'tasks', 'moves', 'time', 'links', 'contacts', 'opps', 'goals', 'entities', 'proposals'];
 const DB_NAME = 'studio-gestionale';
 const KEY = 'state';
 
@@ -17,6 +17,8 @@ export function emptyState() {
     contacts: {}, // CRM: clienti, enti, imprese, professionisti, partner
     opps: {}, // opportunità, bandi e gare
     goals: {}, // obiettivi mensili, trimestrali e annuali
+    entities: {}, // chi firma, incassa e paga: Salvatore, DIANICA S.r.l., DOMOTEK S.r.l., NEEDLE APS…
+    proposals: {}, // proposte di ATLAS in attesa di approvazione
     settings: {
       u: 0,
       weeklyHours: 40,

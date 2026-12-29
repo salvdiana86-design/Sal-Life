@@ -87,6 +87,40 @@ export const CONTACT_TYPES = [
   { id: 'culturale', name: 'Organizzazione culturale' },
   { id: 'partner', name: 'Partner' },
   { id: 'potenziale', name: 'Potenziale cliente' },
+  { id: 'candidato', name: 'Candidato' },
+];
+export const CONTACT_KINDS = [
+  { id: 'organizzazione', name: 'Organizzazione' },
+  { id: 'persona', name: 'Persona' },
+];
+export const CHANNELS = [
+  ['telefonata', 'Telefonata'],
+  ['email', 'Email'],
+  ['incontro', 'Incontro'],
+  ['messaggio', 'Messaggio'],
+  ['linkedin', 'LinkedIn'],
+  ['altro', 'Altro'],
+];
+
+// ---------- Entità: chi firma, incassa e paga (diverse dalle aree, che sono linee di lavoro) ----------
+export const ENTITY_KINDS = [
+  { id: 'professionista', name: 'Libero professionista' },
+  { id: 'srl', name: 'S.r.l.' },
+  { id: 'aps', name: 'APS' },
+  { id: 'associazione', name: 'Associazione' },
+  { id: 'altro', name: 'Altro' },
+];
+export const ENTITY_STATUS = [
+  { id: 'attiva', name: 'Attiva' },
+  { id: 'in_costituzione', name: 'In costituzione' },
+  { id: 'cessata', name: 'Cessata' },
+];
+// Entità iniziali (id fissi: due dispositivi creano gli stessi record, senza doppioni)
+export const ENTITY_SEED = [
+  { id: 'salvatore', name: 'Salvatore Diana', kind: 'professionista', status: 'attiva', regime: 'Forfettario', defaultAreas: ['dianica', 'needle'], note: 'Architetto libero professionista: fattura sempre i servizi di architettura, anche nell\'area DIANICA.' },
+  { id: 'dianica-srl', name: 'DIANICA S.r.l.', kind: 'srl', status: 'attiva', defaultAreas: [], note: 'Progettazione e costruzione; Salvatore è socio. La progettazione architettonica la fattura Salvatore.' },
+  { id: 'domotek-srl', name: 'DOMOTEK S.r.l.', kind: 'srl', status: 'attiva', defaultAreas: ['domotek'], owners: [{ entity: 'dianica-srl' }], note: 'Costruzioni e impianti, partecipata da DIANICA.' },
+  { id: 'needle-aps', name: 'NEEDLE APS', kind: 'aps', status: 'in_costituzione', defaultAreas: [], note: 'Associazione di promozione sociale in preparazione. Fino alla costituzione i progetti NEEDLE vanno a Salvatore o a chi firma.' },
 ];
 export const OPP_KINDS = [
   { id: 'bando', name: 'Bando pubblico' },
@@ -98,6 +132,8 @@ export const OPP_KINDS = [
   { id: 'collaborazione', name: 'Collaborazione' },
   { id: 'partenariato', name: 'Partenariato' },
   { id: 'idea', name: 'Idea progettuale' },
+  { id: 'candidatura', name: 'Candidatura (carriera)' },
+  { id: 'ricerca', name: 'Incarico di ricerca (headhunting)' },
 ];
 // Fasi della pipeline commerciale, con la probabilità proposta quando ci entri (modificabile)
 export const OPP_STAGES = [

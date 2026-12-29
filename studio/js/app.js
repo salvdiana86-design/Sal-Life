@@ -18,8 +18,10 @@ import * as Imp from './views/impostazioni.js';
 import * as Cli from './views/clienti.js';
 import * as Opp from './views/opportunita.js';
 import * as Obi from './views/obiettivi.js';
+import * as Pro from './views/proposte.js';
+import { seedEntities, pendingCount } from './atlas.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -28,6 +30,7 @@ const NAV = [
   { id: 'attivita', name: 'Attività e scadenze', icon: 'check', view: Att, area: true },
   { id: 'clienti', name: 'Clienti e collaboratori', icon: 'users', view: Cli, area: true },
   { id: 'opportunita', name: 'Opportunità e bandi', icon: 'target', view: Opp, filters: true },
+  { id: 'proposte', name: 'Proposte di ATLAS', icon: 'inbox', view: Pro },
   { id: 'economia', name: 'Controllo economico', icon: 'wallet', view: Eco, filters: true },
   { id: 'tempo', name: 'Gestione del tempo', icon: 'clock', view: Tem, filters: true },
   { id: 'obiettivi', name: 'Obiettivi e strategia', icon: 'flag', view: Obi, filters: true, noArea: true },
@@ -165,6 +168,10 @@ function navHtml() {
     if (n.id === 'opportunita') {
       const o = Object.values(st.opps).filter((x) => U.OPP_OPEN.includes(x.stage) && x.due && x.due <= U.addDays(U.today(), 7)).length;
       if (o) cnt = `<span class="cnt alert" title="Scadenze entro 7 giorni">${o}</span>`;
+    }
+    if (n.id === 'proposte') {
+      const pn = pendingCount(st);
+      if (pn) cnt = `<span class="cnt" title="Proposte da valutare">${pn}</span>`;
     }
     return `${n.id === 'impostazioni' ? '<div class="sep"></div>' : ''}<a class="nav ${route === n.id ? 'on' : ''}" href="#${n.id}" ${route === n.id ? 'aria-current="page"' : ''}>${ui.icon(n.icon)}<span class="lbl">${esc(n.name)}</span>${cnt}</a>`;
   }).join('');
@@ -390,8 +397,13 @@ async function boot() {
   Prog.setCtxGetter(() => buildCtx());
   F.setContext(() => ctx());
   migrateTaskClients();
+  seedEntities();
   store.onChange((ev) => {
-    if (ev?.source && ev.source !== 'local') setTimeout(migrateTaskClients, 0);
+    if (ev?.source && ev.source !== 'local')
+      setTimeout(() => {
+        migrateTaskClients();
+        seedEntities();
+      }, 0);
     render();
   });
   S.onStatus(() => (document.getElementById('sync').innerHTML = syncHtml()));

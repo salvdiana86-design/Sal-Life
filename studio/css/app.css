@@ -402,3 +402,30 @@ table.tbl{width:100%;border-collapse:collapse}
 .frow .fk.dir{background:transparent;border-style:dashed}
 .frow .fn{min-width:0}.frow .fn b{display:block;font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .frow .fn small{font-size:12px;color:var(--ink3)}
+
+/* Proposte di ATLAS */
+.plist2{display:flex;flex-direction:column;gap:12px}
+.pcard{padding:14px 16px}
+.pcard.accepted,.pcard.rejected,.pcard.invalid{opacity:.82}
+.pcard .ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.pcard .ph b{font-size:14.5px;font-weight:600}
+.pcard .ph .grow{flex:1}
+.pcard .ptype{font-size:11.5px}
+.preason{margin:0 0 10px;font-size:13.5px;line-height:1.5;color:var(--ink2)}
+.pmsg{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;margin:0 0 6px;padding:7px 10px;border-radius:8px;background:var(--fill)}
+.pmsg svg{flex:none;width:15px;height:15px;margin-top:1px}
+.pmsg.err{color:var(--danger)}.pmsg.warn{color:var(--warn)}
+.pdup{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px}
+.ptbl th[scope=row]{font-weight:500;color:var(--ink2);white-space:nowrap;width:1%;vertical-align:top;padding-top:12px}
+.ptbl td{vertical-align:top}.ptbl .ctl{min-height:32px}
+.ptbl textarea.ctl{resize:vertical}
+.pact{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:10px}
+.steps{margin:0 0 14px;padding-left:20px;line-height:1.6;font-size:13.5px}.steps li{margin-bottom:6px}
+@media (max-width:700px){
+  .ptbl,.ptbl tbody,.ptbl tr,.ptbl th,.ptbl td{display:block;width:auto}
+  .ptbl thead{display:none}
+  .ptbl tr{padding:6px 0;border-bottom:1px solid var(--line)}
+  .ptbl th[scope=row]{padding:4px 0 2px;border:0}.ptbl td{padding:2px 0;border:0}
+  .pact{justify-content:stretch}.pact .btn{flex:1}
+}
+a.btn{text-decoration:none}

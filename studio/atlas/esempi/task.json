@@ -1,0 +1,31 @@
+{
+  "format": "regia-atlas/1",
+  "agent": {
+    "id": "atlas",
+    "version": "1.0"
+  },
+  "createdAt": "2026-12-29T19:00:00+01:00",
+  "context": {
+    "exportedAt": "2026-12-29T18:30:00.000Z"
+  },
+  "proposals": [
+    {
+      "key": "esempio-20261229-003",
+      "type": "task",
+      "fields": {
+        "title": "Inviare al Comune la bozza del concept",
+        "project": "b000000000000001",
+        "due": "2027-01-13",
+        "time": "10:00",
+        "prio": "alta",
+        "est": 60,
+        "notes": "Allegare le tre ipotesi di layout e il cronoprogramma."
+      },
+      "reason": "Il Comune ha chiesto il concept entro gennaio e la scadenza del progetto è vicina.",
+      "sources": [
+        "Cronologia del contatto Comune di Esempio, 10 dicembre"
+      ],
+      "confidence": 0.9
+    }
+  ]
+}

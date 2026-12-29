@@ -3,6 +3,7 @@ import * as store from './store.js';
 import * as U from './util.js';
 import { getNetto } from './sync.js';
 import { assignment } from './netto.js';
+import * as calc from './calc.js';
 
 const A2N = new Proxy({}, { get: (_, a) => U.AREAS[a]?.name || '' });
 const yes = (b) => (b ? 'sì' : 'no');
@@ -17,6 +18,7 @@ export const TABLES = {
       ['Nome', 'name'],
       ['Area', (p) => A2N[p.area] || ''],
       ['Cliente', 'client'],
+      ['Entità', (p) => store.state().entities[calc.entityOf(store.state(), p)]?.name || ''],
       ['Stato', (p) => U.statusName(U.PROJECT_STATUS, p.status)],
       ['Luogo', 'place'],
       ['Inizio', 'start'],
@@ -83,10 +85,15 @@ export const TABLES = {
       ['ID', 'id'],
       ['Nome', 'name'],
       ['Tipologia', (c) => U.statusName(U.CONTACT_TYPES, c.type)],
+      ['Persona o organizzazione', (c) => U.statusName(U.CONTACT_KINDS, c.kind || '')],
+      ['Organizzazione', (c) => store.get('contacts', c.org)?.name || ''],
       ['Referente', 'ref'],
       ['Telefono', 'phone'],
       ['Email', 'email'],
       ['Sito web', 'web'],
+      ['LinkedIn', 'linkedin'],
+      ['P.IVA o codice fiscale', 'vat'],
+      ['Etichette', (c) => (c.tags || []).join(', ')],
       ['Area geografica', 'geo'],
       ['Aree', (c) => (c.areas || []).map((a) => A2N[a]).join(', ')],
       ['Ultimo contatto', 'lastContact'],
@@ -103,6 +110,7 @@ export const TABLES = {
       ['Tipo', (o) => U.statusName(U.OPP_KINDS, o.kind)],
       ['Area', (o) => A2N[o.area] || ''],
       ['Ente o cliente', 'ente'],
+      ['Entità', (o) => store.state().entities[calc.entityOf(store.state(), o)]?.name || ''],
       ['Fase', (o) => U.statusName(U.OPP_STAGES, o.stage)],
       ['Importo potenziale', 'amount'],
       ['Importo complessivo', 'budget'],

@@ -1,0 +1,165 @@
+{
+  "format": "regia-atlas/1",
+  "agent": {
+    "id": "atlas",
+    "version": "1.0"
+  },
+  "createdAt": "2026-12-29T19:00:00+01:00",
+  "context": {
+    "exportedAt": "2026-12-29T18:30:00.000Z"
+  },
+  "proposals": [
+    {
+      "key": "esempio-20261229-001",
+      "type": "contact",
+      "fields": {
+        "name": "Fondazione Esempio per la Cultura",
+        "type": "culturale",
+        "kind": "organizzazione",
+        "email": "info@fondazione-esempio.it",
+        "web": "https://www.fondazione-esempio.it",
+        "areas": [
+          "needle"
+        ],
+        "tags": [
+          "cultura",
+          "possibile partner"
+        ],
+        "nextFollow": "2027-01-20",
+        "notes": "Finanzia progetti di rigenerazione con partner del terzo settore."
+      },
+      "reason": "Può essere il partner culturale richiesto dal bando rigenerazione borghi.",
+      "sources": [
+        {
+          "title": "Sito della fondazione",
+          "url": "https://www.fondazione-esempio.it/chi-siamo"
+        }
+      ],
+      "confidence": 0.7
+    },
+    {
+      "key": "esempio-20261229-002",
+      "type": "opportunity",
+      "fields": {
+        "name": "Avviso spazi culturali di prossimità (esempio)",
+        "kind": "bando",
+        "stage": "individuata",
+        "area": "needle",
+        "entity": "salvatore",
+        "ente": "Regione Esempio",
+        "due": "2027-03-15",
+        "nextAction": "Leggere i criteri di valutazione e l’allegato B",
+        "url": "https://www.esempio.it/avviso-spazi-culturali"
+      },
+      "reason": "Finanzia interventi temporanei nello spazio pubblico, in linea con il lavoro di Needle.",
+      "sources": [
+        "https://www.esempio.it/avviso-spazi-culturali",
+        "Newsletter regionale del 28 dicembre"
+      ],
+      "confidence": 0.8
+    },
+    {
+      "key": "esempio-20261229-003",
+      "type": "task",
+      "fields": {
+        "title": "Inviare al Comune la bozza del concept",
+        "project": "b000000000000001",
+        "due": "2027-01-13",
+        "time": "10:00",
+        "prio": "alta",
+        "est": 60,
+        "notes": "Allegare le tre ipotesi di layout e il cronoprogramma."
+      },
+      "reason": "Il Comune ha chiesto il concept entro gennaio e la scadenza del progetto è vicina.",
+      "sources": [
+        "Cronologia del contatto Comune di Esempio, 10 dicembre"
+      ],
+      "confidence": 0.9
+    },
+    {
+      "key": "esempio-20261229-004",
+      "type": "interaction",
+      "fields": {
+        "contact": "c000000000000001",
+        "date": "2026-12-28",
+        "channel": "email",
+        "summary": "L’ufficio tecnico ha confermato il secondo sopralluogo e chiede le misure aggiornate della piazza.",
+        "outcome": "Positivo",
+        "opp": "a000000000000001",
+        "next": "Portare il rilievo aggiornato al sopralluogo",
+        "nextDate": "2027-01-08"
+      },
+      "reason": "Email ricevuta il 28 dicembre, da registrare nella cronologia del Comune.",
+      "sources": [
+        "Email del 28/12/2026, oggetto “Sopralluogo piazza”"
+      ],
+      "confidence": 0.95
+    },
+    {
+      "key": "esempio-20261229-005",
+      "type": "update",
+      "target": {
+        "coll": "contacts",
+        "id": "c000000000000003"
+      },
+      "fields": {
+        "linkedin": "https://www.linkedin.com/in/anna-esempio",
+        "tags": [
+          "strutturista",
+          "Napoli"
+        ]
+      },
+      "reason": "Profilo LinkedIn trovato: è la strutturista dello studio.",
+      "sources": [
+        "https://www.linkedin.com/in/anna-esempio"
+      ],
+      "confidence": 0.6
+    },
+    {
+      "key": "esempio-20261229-006",
+      "type": "update",
+      "target": {
+        "coll": "opps",
+        "id": "a000000000000001"
+      },
+      "fields": {
+        "stage": "preparazione",
+        "prob": 40,
+        "nextAction": "Scrivere la relazione tecnica",
+        "nextDate": "2027-01-14"
+      },
+      "reason": "Requisiti verificati: il partner culturale c’è, si può passare alla preparazione.",
+      "confidence": 0.7
+    },
+    {
+      "key": "esempio-20261229-007",
+      "type": "update",
+      "target": {
+        "coll": "tasks",
+        "id": "d000000000000002"
+      },
+      "fields": {
+        "status": "fatto"
+      },
+      "reason": "Il sopralluogo è stato fissato per email il 28 dicembre: la telefonata non serve più.",
+      "sources": [
+        "Email del 28/12/2026, oggetto “Sopralluogo piazza”"
+      ],
+      "confidence": 0.85
+    },
+    {
+      "key": "esempio-20261229-008",
+      "type": "update",
+      "target": {
+        "coll": "projects",
+        "id": "b000000000000001"
+      },
+      "fields": {
+        "progress": 40,
+        "nextAction": "Presentare il concept in giunta"
+      },
+      "reason": "Concept quasi pronto dopo il sopralluogo; il prossimo passo è la giunta.",
+      "confidence": 0.6
+    }
+  ]
+}

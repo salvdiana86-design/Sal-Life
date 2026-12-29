@@ -54,6 +54,8 @@ export function attention(ctx) {
   if (urgent.length) out.push({ lvl: 'late', txt: `${urgent.length} ${urgent.length === 1 ? 'scadenza' : 'scadenze'} di bandi o proposte entro 7 giorni`, sub: urgent.map((o) => `${o.name} (${U.relDay(o.due)})`).join(' · '), opp: urgent[0].id });
   if (os.overdue.length) out.push({ lvl: 'warn', txt: `${os.overdue.length} opportunità aperte con scadenza passata`, sub: 'Aggiorna la fase o la data', go: '#opportunita' });
   if (os.noAction.length) out.push({ lvl: 'info', txt: `${os.noAction.length} opportunità senza prossima azione`, sub: os.noAction.slice(0, 3).map((o) => o.name).join(' · '), opp: os.noAction[0].id });
+  const pq = Object.values(st.proposals || {}).filter((p) => p.status === 'pending').length;
+  if (pq) out.push({ lvl: 'info', txt: `${pq} ${pq === 1 ? 'proposta' : 'proposte'} di ATLAS da valutare`, sub: 'Contatti, opportunità e attività suggerite: accetti o rifiuti tu', go: '#proposte' });
   if (b.nodate.length) out.push({ lvl: 'info', txt: `${b.nodate.length} attività aperte senza data`, sub: 'Dagli un giorno: così entrano nel carico della settimana', view: 'tutte' });
   // giorni lavorativi recenti senza ore registrate
   const days = [];

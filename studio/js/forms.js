@@ -121,6 +121,7 @@ document.addEventListener(
     if (sel.dataset.add === 'project') quickProject({ client: val('client'), area: val('area') }, (p) => pick(p.id, `${p.name}${p.area ? ' · ' + AREAS[p.area].short : ''}`));
     else if (sel.dataset.add === 'client') quickClient({ area: val('area') }, (name) => pick(name, name));
     else if (sel.dataset.add === 'area') newArea((id) => pick(id, AREAS[id].name));
+    else if (sel.dataset.add === 'entity') openEntity(null, (e) => pick(e.id, e.name + (e.status === 'in_costituzione' ? ' (in costituzione)' : '')));
   },
   true
 );
@@ -174,6 +175,35 @@ export function quickClient(defaults = {}, done) {
         ui.toast('Cliente aggiunto');
       }
       done?.(ex ? ex.name : name);
+    },
+  });
+}
+
+// Entità: chi firma, incassa e paga (diversa dall'area, che è una linea di lavoro)
+export function openEntity(id, done) {
+  const e = id ? store.get('entities', id) : null;
+  const others = store.list('entities').filter((x) => x.id !== id);
+  const owner = (e?.owners || [])[0]?.entity || '';
+  ui.modal({
+    title: e ? e.name : 'Nuova entità',
+    ok: e ? 'Salva' : 'Crea entità',
+    body: `<div class="fgrid">${ui.fText('name', 'Nome', e?.name, { req: true, af: !e, full: true, ph: 'Es. NEEDLE APS' })}
+      ${ui.fSelect('kind', 'Forma', e?.kind || 'srl', U.ENTITY_KINDS.map((x) => [x.id, x.name]))}${ui.fSelect('status', 'Stato', e?.status || 'attiva', U.ENTITY_STATUS.map((x) => [x.id, x.name]))}
+      ${ui.fText('vat', 'Partita IVA o codice fiscale', e?.vat, { ph: 'Facoltativo' })}${ui.fText('regime', 'Regime fiscale', e?.regime, { ph: 'Es. Forfettario, ordinario' })}
+      ${ui.fSelect('owner', 'Partecipata da', owner, [['', 'Nessuno'], ...others.map((x) => [x.id, x.name])])}
+      <div class="field full"><span>Entità proposta per le aree</span><div style="display:flex;gap:16px;flex-wrap:wrap">${U.AREA_IDS.map((a) => `<label class="check"><input type="checkbox" name="area_${a}" ${(e?.defaultAreas || []).includes(a) ? 'checked' : ''}><i class="dot ${a}"></i><span>${esc(AREAS[a].name)}</span></label>`).join('')}</div><small>Nei progetti e nelle opportunità di queste aree viene proposta questa entità; puoi sempre cambiarla</small></div>
+      ${ui.fTextarea('note', 'Note', e?.note, { rows: 2 })}</div>`,
+    onOk: (f) => {
+      const v = ui.readForm(f);
+      const name = (v.name || '').trim();
+      if (!name) throw new Error("Scrivi il nome dell'entità");
+      if (store.list('entities').some((x) => x.id !== id && U.norm(x.name) === U.norm(name))) throw new Error("Esiste già un'entità con questo nome");
+      const defaultAreas = U.AREA_IDS.filter((a) => f.elements['area_' + a]?.checked);
+      // un'area propone una sola entità: la tolgo dalle altre
+      for (const x of others) if ((x.defaultAreas || []).some((a) => defaultAreas.includes(a))) store.patch('entities', x.id, { defaultAreas: x.defaultAreas.filter((a) => !defaultAreas.includes(a)) });
+      const rec = store.put('entities', { ...(e ? { id: e.id } : {}), name, kind: v.kind, status: v.status, vat: (v.vat || '').trim(), regime: (v.regime || '').trim(), owners: v.owner ? [{ entity: v.owner }] : [], defaultAreas, note: v.note || '' });
+      ui.toast(e ? 'Entità aggiornata' : `Entità ${name} creata`);
+      done?.(rec);
     },
   });
 }

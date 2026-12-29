@@ -567,3 +567,12 @@ export function workload(st, from, n = 7, area = 'all') {
   }
   return days;
 }
+
+// ---------- Entità ----------
+// Entità predefinita per un'area: quella che la indica tra le sue aree, altrimenti Salvatore
+export function defaultEntity(st, area) {
+  const list = Object.values(st.entities || {}).filter((e) => e.status !== 'cessata');
+  return (area && list.find((e) => (e.defaultAreas || []).includes(area))?.id) || (st.entities?.salvatore ? 'salvatore' : list[0]?.id || '');
+}
+// Entità contraente di un progetto o di un'opportunità (quella scelta, altrimenti la predefinita dell'area)
+export const entityOf = (st, rec) => (rec?.entity && st.entities?.[rec.entity] ? rec.entity : defaultEntity(st, rec?.area));

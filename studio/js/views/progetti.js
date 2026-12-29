@@ -235,10 +235,18 @@ export function newProject(defaults = {}) {
     title: 'Nuovo progetto',
     ok: 'Crea progetto',
     body: `<div class="fgrid">${ui.fText('name', 'Nome del progetto', defaults.name, { req: true, af: true, full: true })}
-      ${ui.fArea('area', 'Area', defaults.area || '', { none: false })}${ui.fClient('client', 'Cliente o committente', defaults.client || '')}
-      ${ui.fEur('fee', 'Compenso previsto per te', defaults.fee, { hint: 'Il tuo compenso, non il budget del progetto' })}${ui.fDate('due', 'Consegna prevista', defaults.due)}
-      ${ui.fSelect('status', 'Stato', 'in_corso', U.PROJECT_STATUS.map((s) => [s.id, s.name]))}${ui.fDate('start', 'Inizio', today())}</div>
+      ${ui.fArea('area', 'Area', defaults.area || U.AREA_IDS[0], { none: false })}${ui.fClient('client', 'Cliente o committente', defaults.client || '')}
+      ${ui.fEntity('entity', 'Entità contraente', defaults.entity || calc.defaultEntity(store.state(), defaults.area || U.AREA_IDS[0]), { hint: 'Chi firma con il cliente e incassa' })}${ui.fEur('fee', 'Compenso previsto per te', defaults.fee, { hint: 'Il tuo compenso, non il budget del progetto' })}
+      ${ui.fDate('due', 'Consegna prevista', defaults.due)}${ui.fSelect('status', 'Stato', 'in_corso', U.PROJECT_STATUS.map((s) => [s.id, s.name]))}
+      ${ui.fDate('start', 'Inizio', today())}</div>
 `,
+    onOpen: (m) => {
+      let touched = false;
+      m.elements.entity.addEventListener('change', () => (touched = true));
+      m.elements.area.addEventListener('change', () => {
+        if (!touched && m.elements.area.value !== ui.ADD_VALUE) m.elements.entity.value = calc.defaultEntity(store.state(), m.elements.area.value);
+      });
+    },
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.name) throw new Error('Dai un nome al progetto');
@@ -371,8 +379,8 @@ function panoramica(tb, p, s, d) {
   tb.innerHTML = `${statsHtml(p, s)}
     <form class="fgrid" data-form>
       ${ui.fArea('area', 'Area', p.area, { none: false })}${ui.fSelect('status', 'Stato', p.status, U.PROJECT_STATUS.map((x) => [x.id, x.name]))}
-      ${ui.fClient('client', 'Cliente o committente', p.client)}${ui.fText('place', 'Luogo', p.place)}
-      ${ui.fDate('start', 'Inizio', p.start)}${ui.fDate('due', 'Consegna prevista', p.due)}
+      ${ui.fClient('client', 'Cliente o committente', p.client)}${ui.fEntity('entity', 'Entità contraente', calc.entityOf(store.state(), p), { hint: 'Chi firma con il cliente e incassa' })}
+      ${ui.fText('place', 'Luogo', p.place)}${ui.fDate('start', 'Inizio', p.start)}${ui.fDate('due', 'Consegna prevista', p.due)}
       <label class="field full"><span>Avanzamento: <b data-pv>${Number(p.progress) || 0}%</b></span><input type="range" name="progress" data-t="num" min="0" max="100" step="5" value="${Number(p.progress) || 0}" style="accent-color:var(--ink)"></label>
       ${ui.fText('nextAction', 'Prossima azione', p.nextAction, { full: true, ph: 'Il prossimo passo concreto' })}
       ${ui.fEur('fee', 'Compenso concordato (tuo)', p.fee, { hint: 'Quanto spetta a te' })}${ui.fEur('budget', 'Budget complessivo del progetto', p.budget, { hint: 'Solo informativo: non entra nei tuoi conti' })}

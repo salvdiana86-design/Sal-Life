@@ -152,9 +152,17 @@ export function newOpp(defaults = {}) {
     ok: 'Crea',
     body: `<div class="fgrid">${ui.fText('name', 'Nome', defaults.name, { req: true, af: true, full: true, ph: 'Es. Bando rigenerazione piazza del mercato' })}
       ${ui.fSelect('kind', 'Tipo', defaults.kind || 'bando', U.OPP_KINDS.map((x) => [x.id, x.name]))}${ui.fArea('area', 'Area', defaults.area || '')}
-      ${ui.fText('ente', 'Ente o cliente', defaults.ente, { list: 'opp-ente' })}${ui.fEur('amount', 'Importo potenziale del tuo incarico', defaults.amount)}
+      ${ui.fText('ente', 'Ente o cliente', defaults.ente, { list: 'opp-ente' })}${ui.fEntity('entity', 'Entità contraente prevista', defaults.entity || calc.defaultEntity(store.state(), defaults.area || ''), { hint: 'Chi firmerà e incasserà' })}
+      ${ui.fEur('amount', 'Importo potenziale del tuo incarico', defaults.amount)}
       ${ui.fDate('due', 'Scadenza', defaults.due, { hint: 'Es. termine di presentazione del bando' })}${ui.fText('nextAction', 'Prossima azione', '', { ph: 'Il prossimo passo concreto' })}</div>
       <datalist id="opp-ente">${contacts.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>`,
+    onOpen: (m) => {
+      let touched = !!defaults.entity;
+      m.elements.entity.addEventListener('change', () => (touched = true));
+      m.elements.area.addEventListener('change', () => {
+        if (!touched && m.elements.area.value !== ui.ADD_VALUE) m.elements.entity.value = calc.defaultEntity(store.state(), m.elements.area.value);
+      });
+    },
     onOk: (f) => {
       const v = ui.readForm(f);
       if (!v.name) throw new Error("Dai un nome all'opportunità");
@@ -172,6 +180,7 @@ export function toProject(id) {
   const p = store.put('projects', {
     name: o.name,
     area: o.area || '',
+    entity: calc.entityOf(store.state(), o),
     client: o.ente || '',
     contact: o.contact || '',
     fee: o.amount || '',
@@ -215,6 +224,7 @@ export function openOpp(id) {
           <form class="fgrid" data-form>
             ${ui.fSelect('kind', 'Tipo', o.kind, U.OPP_KINDS.map((x) => [x.id, x.name]))}${ui.fArea('area', 'Area', o.area)}
             ${ui.fText('ente', 'Ente o cliente', o.ente, { list: 'opp-ente2' })}${ui.fSelect('contact', 'Scheda contatto', o.contact, [['', '—'], ...contacts.map((c) => [c.id, c.name])])}
+            ${ui.fEntity('entity', 'Entità contraente prevista', calc.entityOf(store.state(), o), { hint: 'Chi firmerà e incasserà' })}
             ${ui.fEur('amount', 'Importo potenziale del tuo incarico', o.amount)}${ui.fEur('budget', 'Importo complessivo (bando o progetto)', o.budget, { hint: 'Solo informativo' })}
             <label class="field"><span>Probabilità di acquisizione: <b data-pv>${o.prob ?? 0}%</b></span><input type="range" name="prob" data-t="num" min="0" max="100" step="5" value="${o.prob ?? 0}" style="accent-color:var(--ink)"></label>
             ${ui.fDate('due', 'Scadenza', o.due)}

@@ -1,0 +1,29 @@
+{
+  "format": "regia-atlas/1",
+  "agent": {
+    "id": "atlas",
+    "version": "1.0"
+  },
+  "createdAt": "2026-12-29T19:00:00+01:00",
+  "context": {
+    "exportedAt": "2026-12-29T18:30:00.000Z"
+  },
+  "proposals": [
+    {
+      "key": "esempio-20261229-007",
+      "type": "update",
+      "target": {
+        "coll": "tasks",
+        "id": "d000000000000002"
+      },
+      "fields": {
+        "status": "fatto"
+      },
+      "reason": "Il sopralluogo è stato fissato per email il 28 dicembre: la telefonata non serve più.",
+      "sources": [
+        "Email del 28/12/2026, oggetto “Sopralluogo piazza”"
+      ],
+      "confidence": 0.85
+    }
+  ]
+}

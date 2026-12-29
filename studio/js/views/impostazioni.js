@@ -8,6 +8,9 @@ import * as DR from '../gdrive.js';
 import * as IO from '../io.js';
 import * as D from '../demo.js';
 import * as F from '../forms.js';
+import * as calc from '../calc.js';
+import * as A from '../atlas.js';
+import * as PR from './proposte.js';
 
 const { esc, AREAS, AREA_IDS } = U;
 let codeStep = false;
@@ -110,6 +113,26 @@ export function render(root, ctx) {
   <section class="card"><h3>${ui.icon('flag')} Aree e obiettivi<span class="grow"></span><button class="btn sm" data-act="newarea">${ui.icon('plus')} Nuova area</button><button class="btn sm primary" data-act="targets">Modifica quote</button></h3>
     <div class="mstats" style="margin-bottom:8px">${AREA_IDS.map((a) => `<div class="mstat"><span><i class="dot ${a}"></i> ${esc(AREAS[a].name)}</span><b>${U.fmtNum(Number(st.settings.split[a]) || 0)}%</b><small>${U.fmtEur0(((Number(st.settings.targetNet) || 0) * (Number(st.settings.split[a]) || 0)) / 100)} al mese</small></div>`).join('')}</div>
     <p class="small ${splitSum === 100 ? 'faint' : 'late-t'}" style="margin:0">Obiettivo netto ${U.fmtEur0(st.settings.targetNet)} al mese · ${st.settings.weeklyHours} ore a settimana${splitSum === 100 ? '' : ` · le quote fanno ${splitSum}%`}. Obiettivi, parametri fiscali e confronti sono in <a href="#obiettivi">Obiettivi e strategia</a>.</p>
+  </section>
+
+  <section class="card"><h3>${ui.icon('building')} Struttura societaria<span class="grow"></span><button class="btn sm" data-act="newent">${ui.icon('plus')} Nuova entità</button></h3>
+    <p class="muted" style="margin:0 0 10px">Le <b>entità</b> sono chi firma, incassa e paga; le <b>aree</b> restano linee di lavoro. Ogni progetto e opportunità ha un'entità contraente, proposta in base all'area.</p>
+    <div class="tasks">${store
+      .list('entities')
+      .sort((a, b) => (a.id === 'salvatore' ? -1 : b.id === 'salvatore' ? 1 : a.name.localeCompare(b.name, 'it')))
+      .map((e) => {
+        const owner = (e.owners || [])[0]?.entity;
+        const used = Object.values(st.projects).filter((p) => calc.entityOf(st, p) === e.id).length;
+        return `<button class="task" data-ent="${esc(e.id)}" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;grid-template-columns:20px minmax(0,1fr) auto">${ui.icon('building', 'faint')}<span class="tt"><span>${esc(e.name)} ${e.status !== 'attiva' ? `<span class="pill">${esc(U.statusName(U.ENTITY_STATUS, e.status))}</span>` : ''}</span><span class="meta"><span>${esc(U.statusName(U.ENTITY_KINDS, e.kind))}${e.regime ? ' · ' + esc(e.regime) : ''}</span>${owner && st.entities[owner] ? `<span>partecipata da ${esc(st.entities[owner].name)}</span>` : ''}${(e.defaultAreas || []).length ? `<span>proposta per ${e.defaultAreas.map((a) => esc(AREAS[a]?.name || a)).join(', ')}</span>` : ''}</span></span><span class="small faint">${used ? used + (used === 1 ? ' progetto' : ' progetti') : ''}</span></button>`;
+      })
+      .join('')}</div>
+  </section>
+
+  <section class="card"><h3>${ui.icon('inbox')} ATLAS · ponte via file</h3>
+    <p class="muted" style="margin:0 0 10px">Scambio con ATLAS in ChatGPT senza server: esporti il contesto, ATLAS risponde con un file di proposte, tu le approvi in <a href="#proposte">Proposte di ATLAS</a>. Nel contesto non entrano mai movimenti della partita IVA, dati di Netto Pro, parametri fiscali né compensi.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="atlasexp">${ui.icon('download')}Esporta il contesto</button><button class="btn" data-act="atlascopy">${ui.icon('copy')}Copia le istruzioni per ChatGPT</button><label class="btn">${ui.icon('upload')}Importa proposte<input type="file" accept=".json,application/json" data-atlasimp hidden></label></div>
+    <form data-atlaschat style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:12px"><div class="field" style="flex:1;min-width:220px;margin:0"><label for="atlas-chat">Link della chat di ATLAS</label><input class="ctl" id="atlas-chat" name="url" type="url" placeholder="https://chatgpt.com/g/… oppure /c/…" value="${esc(PR.chatLink() === 'https://chatgpt.com/' ? '' : PR.chatLink())}"></div><button class="btn" type="submit">Salva</button></form>
+    <p class="small faint" style="margin:10px 0 0">Il link resta solo su questo dispositivo e apre ATLAS dal pulsante “Apri ATLAS”. Formati: <a href="atlas/SPECIFICHE.md" target="_blank" rel="noopener">specifiche ${esc(A.CONTEXT_FORMAT)} e ${esc(A.FORMAT)}</a>. Ogni proposta ha una chiave unica: importare due volte lo stesso file non crea doppioni.</p>
   </section>
 
   <section class="card"><h3>${ui.icon('wallet')} Come sono organizzati incassi e spese</h3>
@@ -293,6 +316,26 @@ function bind(root, ctx) {
   // Obiettivi
   act('targets', () => F.openTargets());
   act('newarea', () => F.newArea());
+  act('newent', () => F.openEntity(null));
+  act('atlasexp', () => PR.exportDialog());
+  act('atlascopy', () => PR.copyInstructions());
+  root.querySelector('[data-atlasimp]')?.addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) await PR.importFile(f);
+  });
+  root.querySelectorAll('[data-ent]').forEach((b) => b.addEventListener('click', () => F.openEntity(b.dataset.ent)));
+  root.querySelector('[data-atlaschat]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = e.target.elements.url.value.trim();
+    if (url && !PR.CHAT_RE.test(url)) return ui.toast('Usa il link della chat su chatgpt.com');
+    try {
+      url ? localStorage.setItem('regia-atlas-chat', url) : localStorage.removeItem('regia-atlas-chat');
+      ui.toast(url ? 'Link di ATLAS salvato su questo dispositivo' : 'Link di ATLAS rimosso');
+    } catch {
+      ui.toast('Questo browser non permette di salvare il link');
+    }
+  });
   // Dati
   act('xlsx', () => IO.exportExcel().catch((e) => ui.toast(e.message)));
   root.querySelectorAll('[data-csvout]').forEach((b) => b.addEventListener('click', () => IO.downloadText(IO.tableCSV(b.dataset.csvout), `${IO.TABLES[b.dataset.csvout].name} ${U.today()}.csv`)));

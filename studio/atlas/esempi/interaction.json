@@ -1,0 +1,32 @@
+{
+  "format": "regia-atlas/1",
+  "agent": {
+    "id": "atlas",
+    "version": "1.0"
+  },
+  "createdAt": "2026-12-29T19:00:00+01:00",
+  "context": {
+    "exportedAt": "2026-12-29T18:30:00.000Z"
+  },
+  "proposals": [
+    {
+      "key": "esempio-20261229-004",
+      "type": "interaction",
+      "fields": {
+        "contact": "c000000000000001",
+        "date": "2026-12-28",
+        "channel": "email",
+        "summary": "L’ufficio tecnico ha confermato il secondo sopralluogo e chiede le misure aggiornate della piazza.",
+        "outcome": "Positivo",
+        "opp": "a000000000000001",
+        "next": "Portare il rilievo aggiornato al sopralluogo",
+        "nextDate": "2027-01-08"
+      },
+      "reason": "Email ricevuta il 28 dicembre, da registrare nella cronologia del Comune.",
+      "sources": [
+        "Email del 28/12/2026, oggetto “Sopralluogo piazza”"
+      ],
+      "confidence": 0.95
+    }
+  ]
+}

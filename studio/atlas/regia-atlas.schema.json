@@ -1,0 +1,809 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://salvdiana86-design.github.io/Sal-Life/studio/atlas/regia-atlas.schema.json",
+  "title": "regia-atlas/1 — pacchetto di proposte da ATLAS a Regia Pro",
+  "description": "Ogni proposta entra in una coda e diventa un dato solo se Salvatore la accetta. Specifiche: https://salvdiana86-design.github.io/Sal-Life/studio/atlas/SPECIFICHE.md",
+  "type": "object",
+  "required": [
+    "format",
+    "proposals"
+  ],
+  "properties": {
+    "format": {
+      "const": "regia-atlas/1"
+    },
+    "agent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        }
+      },
+      "description": "Chi ha prodotto il pacchetto. Se manca: atlas."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "exportedAt del contesto su cui si basano le proposte."
+        }
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/proposal"
+      }
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+      "description": "AAAA-MM-GG (data di calendario esistente)."
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://\\S+$",
+      "maxLength": 500
+    },
+    "area": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "Id di un’area presente in enums.areas del contesto (es. needle, domotek, dianica)."
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "url": {
+              "$ref": "#/$defs/url"
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "url"
+              ]
+            },
+            {
+              "required": [
+                "title"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "contactFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Nome della persona o dell’organizzazione."
+        },
+        "type": {
+          "enum": [
+            "privato",
+            "ente",
+            "impresa",
+            "professionista",
+            "associazione",
+            "culturale",
+            "partner",
+            "potenziale",
+            "candidato"
+          ],
+          "description": "Tipologia. Se manca in un contatto nuovo: potenziale. Valori: privato = Cliente privato; ente = Ente pubblico; impresa = Impresa; professionista = Professionista; associazione = Associazione; culturale = Organizzazione culturale; partner = Partner; potenziale = Potenziale cliente; candidato = Candidato."
+        },
+        "kind": {
+          "enum": [
+            "organizzazione",
+            "persona"
+          ],
+          "description": "Persona o organizzazione. Se manca, Regia lo deduce dalla tipologia. Valori: organizzazione = Organizzazione; persona = Persona."
+        },
+        "org": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Solo per persone: organizzazione per cui lavora (id, nome esatto o email di un contatto esistente)."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Referente (per le organizzazioni)."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "web": {
+          "$ref": "#/$defs/url"
+        },
+        "linkedin": {
+          "$ref": "#/$defs/url"
+        },
+        "vat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Partita IVA o codice fiscale."
+        },
+        "geo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Area geografica."
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/area"
+          },
+          "maxItems": 20
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "maxItems": 20
+        },
+        "nextFollow": {
+          "$ref": "#/$defs/date",
+          "description": "Prossimo follow-up."
+        },
+        "lastContact": {
+          "$ref": "#/$defs/date",
+          "description": "Ultimo contatto."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        }
+      }
+    },
+    "oppFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "kind": {
+          "enum": [
+            "bando",
+            "gara",
+            "affidamento",
+            "preventivo",
+            "cliente",
+            "finanziamento",
+            "collaborazione",
+            "partenariato",
+            "idea",
+            "candidatura",
+            "ricerca"
+          ],
+          "description": "Se manca in un’opportunità nuova: cliente. Valori: bando = Bando pubblico; gara = Gara di progettazione; affidamento = Affidamento professionale; preventivo = Richiesta di preventivo; cliente = Potenziale cliente; finanziamento = Finanziamento; collaborazione = Collaborazione; partenariato = Partenariato; idea = Idea progettuale; candidatura = Candidatura (carriera); ricerca = Incarico di ricerca (headhunting)."
+        },
+        "stage": {
+          "enum": [
+            "individuata",
+            "contatto",
+            "valutazione",
+            "preparazione",
+            "inviata",
+            "negoziazione",
+            "acquisita",
+            "persa"
+          ],
+          "description": "Se manca in un’opportunità nuova: individuata. Valori: individuata = Opportunità individuata; contatto = Primo contatto; valutazione = In valutazione; preparazione = Proposta in preparazione; inviata = Proposta inviata; negoziazione = Negoziazione; acquisita = Acquisita; persa = Non acquisita."
+        },
+        "prob": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Probabilità %. Se manca in un’opportunità nuova, quella della fase."
+        },
+        "area": {
+          "$ref": "#/$defs/area"
+        },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Entità contraente: id di data.entities (es. salvatore, dianica-srl, domotek-srl, needle-aps) o nome esatto. Se manca, Regia la propone dall’area."
+        },
+        "ente": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Ente o cliente."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Contatto esistente: id, nome esatto o email."
+        },
+        "due": {
+          "$ref": "#/$defs/date",
+          "description": "Scadenza (es. termine del bando)."
+        },
+        "expected": {
+          "$ref": "#/$defs/date",
+          "description": "Avvio o incasso previsto."
+        },
+        "nextAction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "nextDate": {
+          "$ref": "#/$defs/date",
+          "description": "Data della prossima azione."
+        },
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "amount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "Importo potenziale dell’incarico in euro (livello L2)."
+        },
+        "budget": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000000000,
+          "description": "Importo complessivo del bando o dell’opera in euro (livello L2)."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        }
+      }
+    },
+    "taskFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "due": {
+          "$ref": "#/$defs/date",
+          "description": "Scadenza."
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^([01]?\\d|2[0-3]):[0-5]\\d$",
+          "description": "Ora HH:MM."
+        },
+        "prio": {
+          "enum": [
+            "alta",
+            "media",
+            "bassa"
+          ],
+          "description": "Se manca in un’attività nuova: media. Valori: alta = Alta; media = Media; bassa = Bassa."
+        },
+        "status": {
+          "enum": [
+            "da_fare",
+            "in_corso",
+            "in_attesa",
+            "fatto"
+          ],
+          "description": "Se manca in un’attività nuova: da_fare. \"fatto\" registra la data di completamento. Valori: da_fare = Da fare; in_corso = In corso; in_attesa = In attesa; fatto = Fatto."
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Progetto esistente: id o nome esatto."
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "area": {
+          "$ref": "#/$defs/area"
+        },
+        "fase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Fase del progetto."
+        },
+        "est": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 1,
+          "description": "Tempo stimato: minuti (numero intero) oppure testo \"1:30\", \"1h30\", \"2h\"."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        }
+      }
+    },
+    "interactionFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contact",
+        "summary"
+      ],
+      "properties": {
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Contatto esistente: id, nome esatto o email. Deve esistere."
+        },
+        "date": {
+          "$ref": "#/$defs/date",
+          "description": "Data dell’interazione. Se manca: oggi."
+        },
+        "channel": {
+          "enum": [
+            "telefonata",
+            "email",
+            "incontro",
+            "messaggio",
+            "linkedin",
+            "altro"
+          ],
+          "description": "Canale. Valori: telefonata = Telefonata; email = Email; incontro = Incontro; messaggio = Messaggio; linkedin = LinkedIn; altro = Altro. Se manca o non è riconosciuto: altro."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "description": "Resoconto."
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Esito."
+        },
+        "opp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Opportunità collegata: id o nome esatto."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Prossimo passo."
+        },
+        "nextDate": {
+          "$ref": "#/$defs/date",
+          "description": "Data del prossimo passo: diventa il prossimo follow-up del contatto."
+        }
+      }
+    },
+    "projectFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "enum": [
+            "da_avviare",
+            "in_corso",
+            "in_attesa",
+            "sospeso",
+            "completato",
+            "archiviato"
+          ],
+          "description": "Valori: da_avviare = Da avviare; in_corso = In corso; in_attesa = In attesa; sospeso = Sospeso; completato = Completato; archiviato = Archiviato."
+        },
+        "due": {
+          "$ref": "#/$defs/date",
+          "description": "Consegna."
+        },
+        "start": {
+          "$ref": "#/$defs/date",
+          "description": "Inizio."
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Avanzamento %."
+        },
+        "nextAction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "desc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000,
+          "description": "Descrizione."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Entità contraente: id o nome esatto."
+        },
+        "area": {
+          "$ref": "#/$defs/area"
+        }
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "type",
+        "fields",
+        "reason"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9._:-]+$",
+          "description": "Unica e stabile: la stessa key non viene mai importata due volte. Consigliata: atlas-AAAAMMGG-NNN."
+        },
+        "type": {
+          "enum": [
+            "contact",
+            "opportunity",
+            "task",
+            "interaction",
+            "update",
+            "team",
+            "assignment",
+            "resource",
+            "agent",
+            "scenario"
+          ],
+          "description": "team, assignment, resource, agent, scenario sono riservati al modulo Risorse: restano in coda e non si possono ancora accettare."
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "coll"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "id"
+              ]
+            },
+            {
+              "required": [
+                "name"
+              ]
+            }
+          ],
+          "properties": {
+            "coll": {
+              "enum": [
+                "contacts",
+                "opps",
+                "tasks",
+                "projects"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "description": "Id dal contesto (preferito)."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Nome esatto (titolo per le attività), se manca l’id."
+            }
+          }
+        },
+        "fields": {
+          "type": "object"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Perché ATLAS lo propone."
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "contact"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/contactFields",
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "opportunity"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/oppFields",
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "task"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/taskFields",
+                "required": [
+                  "title"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "interaction"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/interactionFields"
+              }
+            },
+            "not": {
+              "required": [
+                "target"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "update"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "update"
+              },
+              "target": {
+                "properties": {
+                  "coll": {
+                    "const": "contacts"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/contactFields",
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "update"
+              },
+              "target": {
+                "properties": {
+                  "coll": {
+                    "const": "opps"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/oppFields",
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "update"
+              },
+              "target": {
+                "properties": {
+                  "coll": {
+                    "const": "tasks"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/taskFields",
+                "minProperties": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "update"
+              },
+              "target": {
+                "properties": {
+                  "coll": {
+                    "const": "projects"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "$ref": "#/$defs/projectFields",
+                "minProperties": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

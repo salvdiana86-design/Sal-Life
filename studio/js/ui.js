@@ -25,6 +25,8 @@ const P = {
   right: '<path d="m9 18 6-6-6-6"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
+  building: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11"/><path d="M8 8h3M8 12h3M8 16h3M2 21h20"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/>',
   download: '<path d="M12 4v11m0 0-4-4m4 4 4-4M4 20h16"/>',
@@ -309,7 +311,7 @@ export function fArea(name, label, val, o = {}) {
   return fSelect(name, label, val, [...(o.none === false ? [] : [['', o.noneLabel || '—']]), ...AREA_IDS.map((a) => [a, AREAS[a].name])], { add: 'area', ...o });
 }
 // Voce "+ Nuovo…" dentro i menu a tendina: la gestisce forms.js
-export const ADD_LABEL = { project: '＋ Nuovo progetto…', area: '＋ Nuova area…', client: '＋ Nuovo cliente…' };
+export const ADD_LABEL = { project: '＋ Nuovo progetto…', area: '＋ Nuova area…', client: '＋ Nuovo cliente…', entity: '＋ Nuova entità…' };
 export const ADD_VALUE = '__new__';
 export function fSelect(name, label, val, opts, o = {}) {
   let list = opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(l)}</option>`);
@@ -332,6 +334,18 @@ export function fClient(name, label, val, o = {}) {
   const cur = names.find((n) => norm(n) === norm(val || '')) ?? '';
   return fSelect(name, label, cur, [['', o.noneLabel || 'Nessun cliente'], ...names.map((n) => [n, n])], { add: 'client', ...o });
 }
+// Entità contraente (chi firma, incassa e paga): Salvatore, DIANICA S.r.l., DOMOTEK S.r.l., NEEDLE APS…
+export function entityOptions(val) {
+  const list = store
+    .list('entities')
+    .filter((e) => e.status !== 'cessata' || e.id === val)
+    .sort((a, b) => (a.id === 'salvatore' ? -1 : b.id === 'salvatore' ? 1 : a.name.localeCompare(b.name, 'it')));
+  return list.map((e) => [e.id, e.name + (e.status === 'in_costituzione' ? ' (in costituzione)' : e.status === 'cessata' ? ' (cessata)' : '')]);
+}
+export function fEntity(name, label, val, o = {}) {
+  return fSelect(name, label, val, entityOptions(val), { add: 'entity', ...o });
+}
+
 // Colori delle aree create da te
 export function areaStyles() {
   const custom = AREA_IDS.filter((a) => AREAS[a].custom);
