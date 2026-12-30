@@ -328,6 +328,34 @@ const clean = (o) => {
   }
   return out;
 };
+// Una proposta ricevuta, ripulita: stessi controlli per file, registro condiviso e incarichi
+export function normalizeRaw(raw) {
+  const key = str(raw?.key, 120);
+  if (!key || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const type = str(raw.type, 30);
+  const target = raw.target && typeof raw.target === 'object' ? { coll: str(raw.target.coll, 20), id: str(raw.target.id, 60), name: str(raw.target.name, 200) } : null;
+  return {
+    key,
+    type,
+    target,
+    fields: clean(raw.fields),
+    reason: str(raw.reason, 2000),
+    sources: (Array.isArray(raw.sources) ? raw.sources : raw.sources ? [raw.sources] : [])
+      .map((x) => (x && typeof x === 'object' ? [str(x.title, 200), str(x.url, 1000)].filter(Boolean).join(' — ') : str(x, 1000)))
+      .filter(Boolean)
+      .slice(0, 20),
+    confidence: Number.isFinite(Number(raw.confidence)) ? Math.max(0, Math.min(1, Number(raw.confidence))) : null,
+    status: TYPES[type] ? 'pending' : FUTURE_TYPES[type] ? 'future' : 'invalid',
+  };
+}
+// ATLAS ha riscritto una proposta ancora in coda: la aggiorna lì dov'è (stessa chiave)
+export function refresh(pid, raw) {
+  const p = store.get('proposals', pid);
+  const rec = normalizeRaw(raw);
+  if (!p || !rec || rec.key !== p.key || !['pending', 'future', 'invalid'].includes(p.status)) return false;
+  store.patch('proposals', pid, { ...rec, refreshedAt: new Date().toISOString() });
+  return true;
+}
 export function importPackage(text, fileName = '') {
   if (text.length > 2_000_000) throw new Error('File troppo grande (massimo 2 MB)');
   let j;
@@ -343,38 +371,20 @@ export function importPackage(text, fileName = '') {
   const agent = { id: str(j.agent?.id, 60) || 'atlas', version: str(j.agent?.version, 30) };
   const res = { added: 0, dup: 0, invalid: 0, future: 0 };
   for (const raw of j.proposals) {
-    const key = str(raw?.key, 120);
-    if (!key || !raw || typeof raw !== 'object') {
+    const rec = normalizeRaw(raw);
+    if (!rec) {
       res.invalid++;
       continue;
     }
-    if (keys.has(key)) {
+    if (keys.has(rec.key)) {
       res.dup++;
       continue;
     }
-    const type = str(raw.type, 30);
-    const target = raw.target && typeof raw.target === 'object' ? { coll: str(raw.target.coll, 20), id: str(raw.target.id, 60), name: str(raw.target.name, 200) } : null;
-    const status = TYPES[type] ? 'pending' : FUTURE_TYPES[type] ? 'future' : 'invalid';
-    if (status === 'future') res.future++;
-    else if (status === 'invalid') res.invalid++;
+    if (rec.status === 'future') res.future++;
+    else if (rec.status === 'invalid') res.invalid++;
     else res.added++;
-    store.put('proposals', {
-      key,
-      type,
-      target,
-      fields: clean(raw.fields),
-      reason: str(raw.reason, 2000),
-      sources: (Array.isArray(raw.sources) ? raw.sources : raw.sources ? [raw.sources] : [])
-        .map((x) => (x && typeof x === 'object' ? [str(x.title, 200), str(x.url, 1000)].filter(Boolean).join(' — ') : str(x, 1000)))
-        .filter(Boolean)
-        .slice(0, 20),
-      confidence: Number.isFinite(Number(raw.confidence)) ? Math.max(0, Math.min(1, Number(raw.confidence))) : null,
-      agent,
-      file: str(fileName, 120),
-      receivedAt: new Date().toISOString(),
-      status,
-    });
-    keys.add(key);
+    store.put('proposals', { ...rec, agent, file: str(fileName, 120), receivedAt: new Date().toISOString() });
+    keys.add(rec.key);
   }
   return res;
 }

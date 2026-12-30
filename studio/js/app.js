@@ -5,6 +5,7 @@ import * as ui from './ui.js';
 import * as calc from './calc.js';
 import * as S from './sync.js';
 import * as G from './gcal.js';
+import * as Reg from './registro.js';
 import * as F from './forms.js';
 import * as D from './demo.js';
 import * as Ch from './charts.js';
@@ -21,7 +22,7 @@ import * as Obi from './views/obiettivi.js';
 import * as Pro from './views/proposte.js';
 import { seedEntities, pendingCount } from './atlas.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -252,7 +253,7 @@ function draw() {
   // mentre scrivi in un campo a salvataggio automatico non ridisegno: aspetto che tu esca dal campo
   const ae = document.activeElement;
   const content = document.getElementById('content');
-  if (ae && content.contains(ae) && ae.closest('[data-autosave]') && /INPUT|TEXTAREA/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'range') {
+  if (ae && content.contains(ae) && ae.closest('[data-autosave],[data-keep]') && /INPUT|TEXTAREA/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'range') {
     if (!ae._waitBlur) {
       ae._waitBlur = true;
       ae.addEventListener('blur', () => ((ae._waitBlur = false), render()), { once: true });
@@ -410,6 +411,7 @@ async function boot() {
   S.onNetto(() => render());
   G.onChange(() => render());
   G.init();
+  Reg.onChange(() => render());
   document.addEventListener('keydown', keys);
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-gconnect]');
@@ -428,6 +430,7 @@ async function boot() {
   if (authMsg) setTimeout(() => ui.toast(authMsg), 300);
   await S.start();
   render();
+  Reg.startAuto();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 boot();

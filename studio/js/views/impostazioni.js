@@ -10,6 +10,7 @@ import * as D from '../demo.js';
 import * as F from '../forms.js';
 import * as calc from '../calc.js';
 import * as A from '../atlas.js';
+import * as INC from './incarichi.js';
 import * as PR from './proposte.js';
 
 const { esc, AREAS, AREA_IDS } = U;
@@ -80,6 +81,7 @@ export function render(root, ctx) {
   <section class="card"><h3>${ui.icon('calendar')} Google: Calendar e Drive</h3>
     <p class="muted" style="margin:0 0 10px"><b>Calendar</b>: legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“${esc(U.APP_NAME)}”</b>; il calendario principale non viene mai modificato. <b>Drive</b>: i file che carichi nei progetti finiscono nella cartella <b>${esc(U.APP_NAME)} › Area › Progetto</b> del tuo Drive.</p>
     <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
+      ${ui.fText('apiKey', 'Chiave API (Google Picker)', g.apiKey, { ph: 'AIza…', hint: 'Serve solo per scegliere il registro di ATLAS' })}${ui.fText('projectNumber', 'Numero del progetto Google', g.projectNumber, { ph: '123456789012', hint: 'Google Cloud › Dashboard del progetto' })}
       ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario dedicato', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
       G.connected()
@@ -95,9 +97,10 @@ export function render(root, ctx) {
     <details style="margin-top:10px"><summary class="small" style="cursor:pointer">Come creare l'ID client (una volta, gratis, circa 10 minuti)</summary>
       <ol class="small muted" style="padding-left:18px;line-height:1.7">
         <li>Vai su <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (es. “Regia Pro”).</li>
-        <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b> e <b>Google Drive API</b>.</li>
+        <li>In <i>API e servizi → Libreria</i> attiva <b>Google Calendar API</b>, <b>Google Drive API</b>, <b>Google Sheets API</b> e <b>Google Picker API</b>.</li>
         <li>In <i>Schermata consenso OAuth</i> scegli “Esterno”, inserisci nome e la tua email; in <i>Utenti di test</i> aggiungi la tua email Google.</li>
         <li>In <i>Credenziali → Crea credenziali → ID client OAuth</i> scegli “Applicazione web” e in <i>Origini JavaScript autorizzate</i> inserisci <code>${esc(location.origin)}</code>.</li>
+        <li>Per il registro di ATLAS: in <i>Credenziali → Crea credenziali → Chiave API</i> limitala a <b>Google Picker API</b> e al sito <code>${esc(location.origin)}/*</code>; copiala qui sopra con il numero del progetto.</li>
         <li>Copia l'ID client qui sopra e premi “Collega Google Calendar” e “Collega Google Drive”.</li>
       </ol>
       <p class="small faint">Con l'app in modalità di test Google mostra l'avviso “app non verificata”: è la tua, scegli <i>Continua</i>. L'accesso dura circa un'ora; poi basta un tocco su “Collega” per riprenderlo. Drive chiede due permessi: creare i file del gestionale e vedere l'elenco dei file nelle cartelle dei progetti.</p></details>
@@ -128,7 +131,9 @@ export function render(root, ctx) {
       .join('')}</div>
   </section>
 
-  <section class="card"><h3>${ui.icon('inbox')} ATLAS · ponte via file</h3>
+  ${INC.sectionHtml()}
+
+  <section class="card"><h3>${ui.icon('inbox')} ATLAS · ponte via file <span class="pill">emergenza</span></h3>
     <p class="muted" style="margin:0 0 10px">Scambio con ATLAS in ChatGPT senza server: esporti il contesto, ATLAS risponde con un file di proposte, tu le approvi in <a href="#proposte">Proposte di ATLAS</a>. Nel contesto non entrano mai movimenti della partita IVA, dati di Netto Pro, parametri fiscali né compensi.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="atlasexp">${ui.icon('download')}Esporta il contesto</button><button class="btn" data-act="atlascopy">${ui.icon('copy')}Copia le istruzioni per ChatGPT</button><label class="btn">${ui.icon('upload')}Importa proposte<input type="file" accept=".json,application/json" data-atlasimp hidden></label></div>
     <form data-atlaschat style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:12px"><div class="field" style="flex:1;min-width:220px;margin:0"><label for="atlas-chat">Link della chat di ATLAS</label><input class="ctl" id="atlas-chat" name="url" type="url" placeholder="https://chatgpt.com/g/… oppure /c/…" value="${esc(PR.chatLink() === 'https://chatgpt.com/' ? '' : PR.chatLink())}"></div><button class="btn" type="submit">Salva</button></form>
@@ -243,7 +248,7 @@ function bind(root, ctx) {
   // Google
   const gf = root.querySelector('[data-gform]');
   ui.autosave(gf, (v) => {
-    store.setSettings({ gcal: { ...G.cfg(), clientId: v.clientId, write: v.write, writeProjects: v.writeProjects } });
+    store.setSettings({ gcal: { ...G.cfg(), clientId: v.clientId, apiKey: String(v.apiKey || '').trim(), projectNumber: String(v.projectNumber || '').replace(/\s/g, ''), write: v.write, writeProjects: v.writeProjects } });
     const b = root.querySelector('[data-act=gconn]');
     if (b) b.disabled = !v.clientId;
   });
@@ -317,6 +322,7 @@ function bind(root, ctx) {
   act('targets', () => F.openTargets());
   act('newarea', () => F.newArea());
   act('newent', () => F.openEntity(null));
+  INC.bind(root, ctx);
   act('atlasexp', () => PR.exportDialog());
   act('atlascopy', () => PR.copyInstructions());
   root.querySelector('[data-atlasimp]')?.addEventListener('change', async (e) => {

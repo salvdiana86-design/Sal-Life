@@ -429,3 +429,12 @@ table.tbl{width:100%;border-collapse:collapse}
   .pact{justify-content:stretch}.pact .btn{flex:1}
 }
 a.btn{text-decoration:none}
+
+/* ATLAS · registro condiviso: incarichi */
+.incs{display:flex;flex-direction:column;gap:8px}
+.inc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.inc-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.inc-head .grow{flex:1}
+.inc-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.inc-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.card h3 .pill{margin-left:6px;font-weight:500}
