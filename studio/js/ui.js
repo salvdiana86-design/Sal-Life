@@ -80,7 +80,7 @@ export function modal({ title, body, ok = 'Salva', cancel = 'Annulla', danger, o
   m.setAttribute('role', 'dialog');
   m.setAttribute('aria-modal', 'true');
   m.innerHTML = `<div class="mh">${esc(title)}</div><div class="mb">${body}</div>${
-    noFooter ? '' : `<div class="mf"><button type="button" class="btn ghost" data-x>${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(ok)}</button></div>`
+    noFooter ? '' : `<div class="mf">${cancel === '' ? '' : `<button type="button" class="btn ghost" data-x>${esc(cancel)}</button>`}<button class="btn ${danger ? 'danger' : 'primary'}" type="submit">${esc(ok)}</button></div>`
   }`;
   const prevFocus = document.activeElement;
   MODALS.push(m);

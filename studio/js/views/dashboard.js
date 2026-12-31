@@ -1,6 +1,7 @@
 // Dashboard operativa: cosa fare oggi, scadenze, carico della settimana, progetti e tempo.
 // Niente economia qui: incassi e spese stanno solo in Controllo economico.
 import * as U from '../util.js';
+import * as store from '../store.js';
 import * as ui from '../ui.js';
 import * as calc from '../calc.js';
 import * as F from '../forms.js';
@@ -8,6 +9,9 @@ import * as Ch from '../charts.js';
 import * as G from '../gcal.js';
 import { openProject, bindTasks } from './progetti.js';
 import { showView } from './attivita.js';
+import * as UF from '../ufficio.js';
+import * as R from '../registro.js';
+import { incHtml } from './incarichi.js';
 
 const { esc, fmtMin, today } = U;
 const hrs = (min) => U.fmtNum(Math.round(((Number(min) || 0) / 60) * 2) / 2) + ' h';
@@ -34,6 +38,9 @@ export function attention(ctx) {
   const sa = scoped(st, area);
   const t = today();
   const out = [];
+  const uf = ctx.uf || UF.overview(st);
+  const sig = uf.err.filter((e) => e.lvl === 'late' || e.lvl === 'warn');
+  if (sig.length) out.push({ lvl: sig.some((e) => e.lvl === 'late') ? 'late' : 'warn', txt: `${sig.length} ${sig.length === 1 ? 'segnale' : 'segnali'} da Guido e ATLAS`, sub: sig.slice(0, 3).map((e) => e.title).join(' · '), scroll: 'ufficio' });
   const b = calc.taskBuckets(sa);
   if (b.overdue.length) out.push({ lvl: 'late', txt: `${b.overdue.length} attività scadute da ripianificare`, sub: b.overdue.slice(0, 3).map((x) => x.title).join(' · '), view: 'oggi' });
   const inA = (p) => area === 'all' || p.area === area;
@@ -54,8 +61,6 @@ export function attention(ctx) {
   if (urgent.length) out.push({ lvl: 'late', txt: `${urgent.length} ${urgent.length === 1 ? 'scadenza' : 'scadenze'} di bandi o proposte entro 7 giorni`, sub: urgent.map((o) => `${o.name} (${U.relDay(o.due)})`).join(' · '), opp: urgent[0].id });
   if (os.overdue.length) out.push({ lvl: 'warn', txt: `${os.overdue.length} opportunità aperte con scadenza passata`, sub: 'Aggiorna la fase o la data', go: '#opportunita' });
   if (os.noAction.length) out.push({ lvl: 'info', txt: `${os.noAction.length} opportunità senza prossima azione`, sub: os.noAction.slice(0, 3).map((o) => o.name).join(' · '), opp: os.noAction[0].id });
-  const pq = Object.values(st.proposals || {}).filter((p) => p.status === 'pending').length;
-  if (pq) out.push({ lvl: 'info', txt: `${pq} ${pq === 1 ? 'proposta' : 'proposte'} di ATLAS da valutare`, sub: 'Contatti, opportunità e attività suggerite: accetti o rifiuti tu', go: '#proposte' });
   if (b.nodate.length) out.push({ lvl: 'info', txt: `${b.nodate.length} attività aperte senza data`, sub: 'Dagli un giorno: così entrano nel carico della settimana', view: 'tutte' });
   // giorni lavorativi recenti senza ore registrate
   const days = [];
@@ -117,7 +122,8 @@ export function render(root, ctx) {
   const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.addDays(t, 7));
   const ts = calc.timeStats(st, range, area);
   const pLabel = ctx.periodName.toLowerCase();
-  const att = attention(ctx);
+  const uf = UF.overview(st);
+  const att = attention({ ...ctx, uf });
   const days = calc.workload(st, t, 7, area);
 
   root.innerHTML = `<div class="dash">
@@ -131,6 +137,7 @@ export function render(root, ctx) {
     <div class="kpi" data-go="#progetti"><span>Progetti in corso</span><b>${activeP.length}</b><small>${lateP ? lateP + ' in ritardo · ' : ''}${noNextP ? noNextP + ' senza prossima azione' : 'tutti con un prossimo passo'}</small></div>
     <div class="kpi" data-go="#opportunita"><span>Bandi e follow-up</span><b>${opp14.length + fu.length}</b><small>${opp14.length} ${opp14.length === 1 ? 'scadenza' : 'scadenze'} in 14 gg · ${fu.length} follow-up</small></div>
   </div>
+  ${ufficio(uf)}
   <div class="grid g2 first">
     <div class="card"><h3>Scrivania di oggi<span class="grow"></span><a href="#attivita" class="small muted" data-view="oggi">Tutte le attività</a></h3>
       <form class="qadd" data-qadd style="margin-bottom:8px"><input class="ctl" name="t" placeholder="Aggiungi al volo… (domani, 15:30, !alta, #progetto)" autocomplete="off" aria-label="Nuova attività"></form>
@@ -180,7 +187,8 @@ export function render(root, ctx) {
   root.querySelectorAll('[data-att]').forEach((el) =>
     el.addEventListener('click', () => {
       const a = att[Number(el.dataset.att)];
-      if (a.open) openProject(a.open, a.tab || 'panoramica');
+      if (a.scroll) document.getElementById(a.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else if (a.open) openProject(a.open, a.tab || 'panoramica');
       else if (a.opp) ctx.openOpp(a.opp);
       else if (a.view) goView(a.view, a.ref);
       else location.hash = a.go;
@@ -197,6 +205,7 @@ export function render(root, ctx) {
       setTimeout(() => root.querySelector('[data-qadd] input')?.focus(), 30);
     }
   });
+  bindUfficio(root, ctx, uf);
   bindTasks(root);
   root.querySelectorAll('[data-targets]').forEach((el) => el.addEventListener('click', () => F.openTargets()));
   G.ensureRange(t, t);
@@ -265,4 +274,137 @@ function projects(st, stats, list) {
       </button>`;
     })
     .join('')}</div>${rows.length > 8 ? `<div class="small faint" style="margin:6px 4px 0">e altri ${rows.length - 8} in corso</div>` : ''}`;
+}
+
+// ---------- Guido · ATLAS: priorità, in corso, scadenze, errori ----------
+const UF_COLS = [
+  ['pri', 'Priorità', 'Nessuna decisione in sospeso'],
+  ['run', 'In corso', 'Nessun incarico o monitoraggio attivo'],
+  ['due', 'Scadenze', 'Niente in scadenza nei prossimi 14 giorni'],
+  ['err', 'Errori e segnali', 'Nessun problema'],
+];
+const UF_MAX = 5;
+const lvlColor = (l) => (l === 'late' ? 'danger' : l === 'warn' ? 'warn' : l === 'ok' ? 'ok' : 'ink3');
+function ufWhen(stamp) {
+  if (!stamp) return '';
+  const d = stamp.slice(0, 10);
+  return `${U.relDay(d)}${stamp.length > 10 ? ' alle ' + stamp.slice(11, 16) : ''}`;
+}
+function ufficio(uf) {
+  const status = uf.linked
+    ? `${uf.lastSync ? 'registro letto ' + esc(ufWhen(R.stampNow(new Date(uf.lastSync)))) : 'registro collegato'}${uf.lastRun ? ` · ultima esecuzione di Guido ${esc(ufWhen(uf.lastRun.startedAt))}` : ''}`
+    : 'registro non collegato';
+  const actions = uf.linked
+    ? uf.connected
+      ? `<button class="btn sm ghost" data-uf-act="sync" ${R.isBusy() ? 'disabled' : ''}>${ui.icon('refresh')}${R.isBusy() ? 'Leggo…' : 'Aggiorna'}</button>`
+      : `<button class="btn sm primary" data-uf-act="connect">Collega Google</button>`
+    : `<button class="btn sm" data-uf-act="settings">Collega il registro</button>`;
+  const col = ([k, title, empty]) => {
+    const items = uf[k];
+    return `<div class="uf-col" data-ufcol="${k}"><div class="uf-h"><span>${title}</span><b class="${k === 'err' && items.some((x) => x.lvl === 'late') ? 'late-t' : ''}">${items.length}</b></div>${
+      items.length
+        ? `<div class="uf-list">${items
+            .slice(0, UF_MAX)
+            .map(
+              (x, i) => `<button class="uf-item" data-uf="${k}:${i}"><span class="dot" style="background:var(--${lvlColor(x.lvl)})"></span><span class="uf-t"><span>${esc(x.title)}</span><span class="meta">${x.date ? `<span class="${x.lvl === 'late' ? 'late-t' : ''}">${esc(x.date < today() ? 'scaduta ' + U.relDay(x.date) : dayShort(x.date))}</span>` : ''}${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span></span>${x.tag ? `<span class="pill">${esc(x.tag)}</span>` : ''}</button>`
+            )
+            .join('')}</div>${items.length > UF_MAX ? `<div class="small faint" style="margin:4px 6px 0">e altri ${items.length - UF_MAX}</div>` : ''}`
+        : `<div class="small faint uf-empty">${empty}</div>`
+    }</div>`;
+  };
+  return `<div class="card uf" id="ufficio"><h3>${ui.icon('link')} Guido · ATLAS<small class="faint uf-st">${status}</small><span class="grow"></span>${actions}</h3>
+    <div class="uf-grid">${UF_COLS.map(col).join('')}</div></div>`;
+}
+function ufDetail(title, rows, body = '', extra = '') {
+  ui.modal({
+    title,
+    body: `${rows.filter(([, v]) => v).map(([k, v]) => `<div class="small"><span class="faint">${esc(k)}:</span> ${esc(v)}</div>`).join('')}${body ? `<div class="inc-text" style="margin-top:8px">${esc(body)}</div>` : ''}${extra}`,
+    ok: 'Chiudi',
+    cancel: '',
+    onOk: () => {},
+  });
+}
+function bindUfficio(root, ctx, uf) {
+  const card = root.querySelector('#ufficio');
+  if (!card) return;
+  const sync = async () => {
+    try {
+      await R.sync({ why: 'dalla home' });
+    } catch (e) {
+      ui.toast(e.message);
+    }
+  };
+  card.querySelectorAll('[data-uf-act]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const a = b.dataset.ufAct;
+      if (a === 'settings') return goRegistro();
+      if (a === 'connect') {
+        try {
+          await R.connect();
+        } catch (e) {
+          return ui.toast(e.message);
+        }
+      }
+      await sync();
+    })
+  );
+  card.querySelectorAll('[data-uf]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const [k, i] = b.dataset.uf.split(':');
+      const x = uf[k][Number(i)];
+      if (!x) return;
+      if (x.inc) return openInc(x.inc);
+      if (x.act === 'connect') {
+        try {
+          await R.connect();
+        } catch (e) {
+          return ui.toast(e.message);
+        }
+        return sync();
+      }
+      if (x.act === 'sync') return sync();
+      if (x.opp) return ctx.openOpp(x.opp);
+      if (x.run) {
+        const r = R.guido().runs.find((y) => y.key === x.run);
+        if (r)
+          return ufDetail(r.name, [
+            ['Modulo', R.MODULES[r.module]],
+            ['Esito', R.RUN_STATUS[r.status]],
+            ['Iniziata', ufWhen(r.startedAt)],
+            ['Finita', ufWhen(r.endedAt)],
+            ['Prossima', ufWhen(r.next)],
+            ['Filoni', r.streams.map((s) => `${s.name}${s.found !== null ? ' (' + s.found + ')' : ''}${s.status !== 'ok' ? ' – ' + R.RUN_STATUS[s.status].toLowerCase() : ''}`).join(', ')],
+            ['Errori', r.errors.join(' · ')],
+          ], r.summary);
+      }
+      if (x.go === '#impostazioni') return goRegistro();
+      if (x.go) return (location.hash = x.go);
+      if (x.url || x.detail)
+        return ufDetail(x.title, [['Dettaglio', x.sub]], x.detail, x.url ? `<p style="margin:10px 0 0"><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Apri la fonte</a></p>` : '');
+    })
+  );
+}
+function goRegistro() {
+  location.hash = '#impostazioni';
+  setTimeout(() => document.getElementById('registro')?.scrollIntoView({ block: 'start' }), 250);
+}
+function openInc(id) {
+  const inc = store.get('incarichi', id);
+  if (!inc) return;
+  const unread = inc.atlas?.state === 'completato' && !inc.readAt;
+  ui.modal({
+    title: `${R.actionOf(inc.action)?.name || inc.action} · Guido`,
+    body: `<div class="incs">${incHtml(inc).replace(/<button[^>]*data-inccancel[^>]*>.*?<\/button>/s, '')}</div><p class="small faint" style="margin:8px 0 0">Annullamenti e nuovi incarichi: <a href="#impostazioni" data-goreg>Impostazioni › ATLAS · registro condiviso</a>.</p>`,
+    ok: unread ? 'Segna come letto' : 'Chiudi',
+    cancel: unread ? 'Chiudi' : '',
+    onOpen: (m, close) =>
+      m.querySelector('[data-goreg]')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        close();
+        goRegistro();
+      }),
+    onOk: () => {
+      if (unread) R.markRead(id);
+    },
+  });
 }

@@ -81,7 +81,7 @@ export function render(root, ctx) {
   <section class="card"><h3>${ui.icon('calendar')} Google: Calendar e Drive</h3>
     <p class="muted" style="margin:0 0 10px"><b>Calendar</b>: legge i tuoi calendari e scrive scadenze, appuntamenti e consegne in un calendario dedicato <b>“${esc(U.APP_NAME)}”</b>; il calendario principale non viene mai modificato. <b>Drive</b>: i file che carichi nei progetti finiscono nella cartella <b>${esc(U.APP_NAME)} › Area › Progetto</b> del tuo Drive.</p>
     <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
-      ${ui.fText('apiKey', 'Chiave API (Google Picker)', g.apiKey, { ph: 'AIza…', hint: 'Serve solo per scegliere il registro di ATLAS' })}${ui.fText('projectNumber', 'Numero del progetto Google', g.projectNumber, { ph: '123456789012', hint: 'Google Cloud › Dashboard del progetto' })}
+      ${ui.fText('apiKey', 'Chiave API (Google Picker)', g.apiKey, { ph: 'AIza…', type: 'password', hint: 'Serve solo per scegliere il registro di ATLAS. Resta nascosta.' })}${ui.fText('projectNumber', 'Numero del progetto Google', g.projectNumber, { ph: '123456789012', hint: 'Google Cloud › Dashboard del progetto' })}
       ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario dedicato', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
       G.connected()

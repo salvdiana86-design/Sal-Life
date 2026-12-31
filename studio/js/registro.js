@@ -21,7 +21,7 @@ export const ACTIONS = [
   { id: 'proposta', label: 'Prepara proposta', name: 'Prepara proposta personalizzata', hint: 'Scrive la proposta e prepara la bozza Gmail, mai inviata' },
   { id: 'candidatura', label: 'Prepara candidatura', name: 'Prepara candidatura', hint: 'Lettera, CV o portfolio adattati e moduli richiesti' },
   { id: 'monitora', label: 'Monitora', name: 'Monitora', hint: 'Controlla fonti e posta a ogni esecuzione, finché non lo annulli' },
-  { id: 'archivia', label: 'Archivia', name: 'Archivia', hint: 'ATLAS smette di seguire l’opportunità' },
+  { id: 'archivia', label: 'Archivia', name: 'Archivia', hint: 'Guido smette di seguire l’opportunità' },
 ];
 export const actionOf = (id) => ACTIONS.find((a) => a.id === id) || null;
 export const STATES = { '': 'Richiesto', presa_in_carico: 'Presa in carico', in_lavorazione: 'In lavorazione', completato: 'Completato', errore: 'Errore', annullato: 'Annullato' };
@@ -208,6 +208,7 @@ export async function link(doc) {
 export function unlink() {
   store.setSettings({ atlasSheet: null });
   setLast(null);
+  setGuido(null);
   emit();
 }
 
@@ -491,21 +492,138 @@ function readIncarichi(I, res, sh) {
   }
 }
 
+// ---------- Diario: lavoro di Guido (esecuzioni, monitoraggi, promemoria) ----------
+// Copia di sola lettura del Diario, tenuta solo su questo dispositivo: si rilegge dal foglio
+// a ogni sincronizzazione, quindi non è un secondo archivio e non entra nell'archivio cifrato.
+const GUIDO_KEY = 'regia-guido';
+export const MODULES = { atlas: 'ATLAS', guido: 'Guido' };
+export const RUN_STATUS = { ok: 'Riuscita', parziale: 'Parziale', errore: 'Con errori' };
+export const MON_STATUS = { attivo: 'Attivo', in_pausa: 'In pausa', errore: 'Errore', chiuso: 'Chiuso' };
+export const REM_STATUS = { aperto: 'Aperto', fatto: 'Fatto', annullato: 'Annullato' };
+let guidoCache = null;
+export function guido() {
+  if (!guidoCache) {
+    try {
+      guidoCache = JSON.parse(localStorage.getItem(GUIDO_KEY) || 'null');
+    } catch {}
+  }
+  const sh = sheet();
+  if (!guidoCache || !sh || guidoCache.sheetId !== sh.id) return { runs: [], monitors: [], reminders: [], at: '' };
+  return guidoCache;
+}
+function setGuido(g) {
+  guidoCache = g;
+  try {
+    localStorage.setItem(GUIDO_KEY, JSON.stringify(g));
+  } catch {}
+}
+const txt = (v, n) => (v === null || v === undefined ? '' : String(v).trim().slice(0, n));
+// «AAAA-MM-GG hh:mm» (o ISO): ripulita, altrimenti vuota
+export function stampOf(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(txt(v, 40));
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  if (m[4] && (Number(m[4]) > 23 || Number(m[5]) > 59)) return '';
+  return `${m[1]}-${m[2]}-${m[3]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
+}
+export const stampMs = (s) => (s ? new Date(s.length > 10 ? s.replace(' ', 'T') + ':00' : s + 'T00:00:00').getTime() : NaN);
+const modOf = (v, dflt = 'guido') => (Object.prototype.hasOwnProperty.call(MODULES, U.norm(txt(v, 20))) ? U.norm(txt(v, 20)) : dflt);
+// valori in inglese (specifiche 1.1) o in italiano: stesso significato
+const ALIAS = { partial: 'parziale', error: 'errore', active: 'attivo', paused: 'in_pausa', closed: 'chiuso', open: 'aperto', done: 'fatto', cancelled: 'annullato', canceled: 'annullato' };
+const pick = (v, map, dflt) => {
+  const k = U.norm(txt(v, 20)).replace(/\s+/g, '_');
+  const a = ALIAS[k] || k;
+  return Object.prototype.hasOwnProperty.call(map, a) ? a : dflt;
+};
+const num = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+const urlOf = (v) => (U.safeUrl(txt(v, 1000)) ? txt(v, 1000) : '');
+const list = (v, max, n) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => txt(typeof x === 'object' ? x?.message || x?.text || JSON.stringify(x) : x, n)).filter(Boolean).slice(0, max);
+
 function readDiario(D, res) {
   const props = [];
+  const runs = [];
+  const monitors = new Map();
+  const reminders = new Map();
   for (const r of D.rows) {
     res.diario++;
-    if (U.norm(r.get('Tipo')) !== 'proposal') continue; // brief, run, draft, insight: arrivano con la 1.9.0
-    const j = parseJsonCell(r.get('JSON'), `Diario, riga ${r.n}`, res.warnings);
-    for (const p of asProposals(j)) if (p && typeof p === 'object') props.push(p);
+    const type = U.norm(r.get('Tipo'));
+    const key = r.get('Chiave').slice(0, 120);
+    const where = `Diario, riga ${r.n}`;
+    if (!['proposal', 'run', 'monitor', 'reminder'].includes(type)) continue; // brief, draft, insight: più avanti
+    const j = parseJsonCell(r.get('JSON'), where, res.warnings);
+    if (!j || typeof j !== 'object') continue;
+    if (type === 'proposal') {
+      for (const p of asProposals(j)) if (p && typeof p === 'object') props.push(p);
+      continue;
+    }
+    if (!key) {
+      res.warnings.push(`${where}: manca la chiave`);
+      continue;
+    }
+    const at = stampOf(r.get('Creato il')) || stampOf(j.startedAt) || '';
+    if (type === 'run') {
+      runs.push({
+        key,
+        row: r.n,
+        module: modOf(j.module, 'atlas'),
+        name: txt(j.name, 120) || (modOf(j.module, 'atlas') === 'atlas' ? 'Automazione ATLAS' : 'Esecuzione di Guido'),
+        status: pick(j.status, RUN_STATUS, 'ok'),
+        startedAt: stampOf(j.startedAt) || at,
+        endedAt: stampOf(j.finishedAt || j.endedAt),
+        summary: txt(j.summary || j.notes, 1500),
+        streams: (Array.isArray(j.streams) ? j.streams : []).slice(0, 20).map((x) => ({
+          id: txt(x?.stream || x?.id, 40),
+          name: txt(x?.name || x?.stream || x?.id, 80),
+          status: pick(x?.status, RUN_STATUS, 'ok'),
+          checked: num(x?.sourcesChecked),
+          found: num(x?.found),
+          discarded: num(x?.discarded),
+          proposed: Array.isArray(x?.proposed) ? x.proposed.length : num(x?.proposed),
+          note: txt(x?.notes || x?.note, 300),
+        })),
+        errors: list(j.errors, 10, 500),
+        next: stampOf(j.next || j.nextRun),
+      });
+    } else if (type === 'monitor') {
+      // stessa chiave = stesso monitoraggio: vale la riga più recente
+      monitors.set(key, {
+        key,
+        row: r.n,
+        module: modOf(j.module),
+        name: txt(j.name, 120) || key,
+        status: pick(j.status, MON_STATUS, 'attivo'),
+        frequency: txt(j.frequency, 60),
+        lastCheck: stampOf(j.lastCheck),
+        nextCheck: stampOf(j.nextCheck),
+        lastFinding: txt(j.lastFinding, 1000),
+        url: urlOf(j.url),
+        error: txt(j.error, 500),
+        at,
+      });
+    } else {
+      reminders.set(key, { key, row: r.n, module: modOf(j.module), title: txt(j.title, 200) || key, due: stampOf(j.due), status: pick(j.status, REM_STATUS, 'aperto'), note: txt(j.note, 500), at });
+    }
   }
+  runs.sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || '') || b.row - a.row);
+  setGuido({ sheetId: sheet()?.id || '', at: new Date().toISOString(), runs: runs.slice(0, 30), monitors: [...monitors.values()], reminders: [...reminders.values()] });
+  res.runs = runs.length;
+  res.monitors = monitors.size;
   if (props.length) {
     try {
-      res.fromDiario += A.importPackage(JSON.stringify({ format: A.FORMAT, agent: { id: 'atlas' }, proposals: props.slice(0, 500) }), 'Diario ATLAS').added;
+      res.fromDiario += A.importPackage(JSON.stringify({ format: A.FORMAT, agent: { id: 'guido' }, proposals: props.slice(0, 500) }), 'Diario di Guido').added;
     } catch (e) {
       res.warnings.push('Diario: ' + e.message);
     }
   }
+}
+
+// Risultato letto: sparisce dalle priorità della home (resta nello storico degli incarichi)
+export function markRead(id) {
+  const i = store.get('incarichi', id);
+  if (i && !i.readAt) store.patch('incarichi', id, { readAt: new Date().toISOString() });
+  emit();
 }
 
 async function writePending({ id, reg, R, I, res, sh }) {

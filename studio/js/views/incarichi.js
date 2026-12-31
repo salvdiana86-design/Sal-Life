@@ -27,7 +27,7 @@ export function summary(r) {
   return parts.join(' · ');
 }
 
-function incHtml(i) {
+export function incHtml(i) {
   const a = R.actionOf(i.action);
   const at = i.atlas || {};
   const st = i.cancelledAt && at.state !== 'annullato' ? 'Annullamento richiesto' : R.STATES[at.state || ''] || 'Richiesto';
@@ -58,7 +58,7 @@ export function sectionHtml() {
     .sort((a, b) => (R.order(a) < R.order(b) ? 1 : -1));
   const act = R.actionOf(draft.action) || R.ACTIONS[0];
   return `<section class="card" id="registro"><h3>${ui.icon('link')} ATLAS · registro condiviso <span class="pill">collaudo</span></h3>
-    <p class="muted" style="margin:0 0 10px">Regia legge il registro di ATLAS su Google Fogli e mette le proposte in <a href="#proposte">Proposte di ATLAS</a>. Tu assegni gli incarichi: Regia li scrive nella scheda <b>Incarichi</b> e nella colonna <b>Decisione di Saso</b>, ATLAS li lavora alla sua esecuzione successiva. Regia vede solo il file che scegli, non invia email e non tocca Netto Pro.</p>
+    <p class="muted" style="margin:0 0 10px">Regia legge il registro di ATLAS su Google Fogli e mette le proposte in <a href="#proposte">Proposte di ATLAS</a>. Tu assegni gli incarichi a <b>Guido</b>: Regia li scrive nella scheda <b>Incarichi</b> e nella colonna <b>Decisione di Saso</b>, Guido li lavora con il modulo ATLAS alla sua esecuzione successiva. Esecuzioni, monitoraggi ed errori di Guido arrivano in home. Regia vede solo il file che scegli, non invia email e non tocca Netto Pro.</p>
     ${miss.length ? `<div class="banner warn" style="margin:0 0 10px">${ui.icon('alert')}<span>Per collegare il registro mancano, nella sezione Google qui sopra: <b>${esc(miss.join(', '))}</b>.</span></div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${
       sh
@@ -72,12 +72,12 @@ export function sectionHtml() {
     }
     ${
       sh && rows.length
-        ? `<div class="section-title">Assegna un incarico ad ATLAS</div>
+        ? `<div class="section-title">Assegna un incarico a Guido (modulo ATLAS)</div>
       <form class="fgrid" data-incform data-keep>
         ${ui.fSelect('key', 'Opportunità del registro', draft.key, [['', 'Scegli…'], ...rows.map((p) => [p.key, `${p.sheet.ref ? p.sheet.ref + ' · ' : ''}${p.fields?.name || p.sheet.name || p.key} — ${PSTATUS[p.status] || p.status}`])], { full: true })}
         ${ui.fSelect('action', 'Azione', act.id, R.ACTIONS.map((a) => [a.id, a.name]), { full: true, hint: act.hint })}
-        <label class="field full"><span>Istruzioni per ATLAS (facoltative)</span><textarea class="ctl" name="text" rows="3" maxlength="2000" placeholder="Es. tono informale, cita il workshop di Follonica, allega il portfolio NEEDLE">${esc(draft.text)}</textarea><small>Le scrive nel foglio così come sono. Approvare un’opportunità e assegnare un incarico restano due cose distinte.</small></label>
-        <div class="full" style="display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="submit" style="flex-shrink:0">Assegna l’incarico</button><span class="small faint">ATLAS lo prende alla sua prossima esecuzione: non è in tempo reale.</span></div>
+        <label class="field full"><span>Istruzioni per Guido (facoltative)</span><textarea class="ctl" name="text" rows="3" maxlength="2000" placeholder="Es. tono informale, cita il workshop di Follonica, allega il portfolio NEEDLE">${esc(draft.text)}</textarea><small>Le scrive nel foglio così come sono. Approvare un’opportunità e assegnare un incarico restano due cose distinte.</small></label>
+        <div class="full" style="display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="submit" style="flex-shrink:0">Assegna l’incarico</button><span class="small faint">Guido lo prende alla prossima esecuzione di ATLAS: non è in tempo reale.</span></div>
       </form>`
         : sh && !l?.error
           ? `<p class="small muted" style="margin:10px 0 0">Sincronizza per leggere le righe del registro: poi potrai assegnare gli incarichi.</p>`

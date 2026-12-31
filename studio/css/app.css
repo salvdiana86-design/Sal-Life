@@ -438,3 +438,22 @@ a.btn{text-decoration:none}
 .inc-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .inc-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 .card h3 .pill{margin-left:6px;font-weight:500}
+
+/* Home · Guido e ATLAS */
+.uf h3 .uf-st{font-weight:400;margin-left:8px;font-size:12.5px}
+.uf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.uf-col{min-width:0;display:flex;flex-direction:column;gap:6px}
+.uf-h{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;padding:0 6px}
+.uf-h b{font-size:15px;color:var(--ink)}
+.uf-list{display:flex;flex-direction:column;gap:2px}
+.uf-item{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:start;text-align:left;border:0;background:none;padding:7px 6px;border-radius:8px;cursor:pointer;color:inherit;font:inherit;width:100%}
+.uf-item:hover{background:var(--hover,rgba(127,127,127,.08))}
+.uf-item .dot{width:8px;height:8px;border-radius:50%;margin-top:6px}
+.uf-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.uf-t>span:first-child{font-size:13.5px;overflow-wrap:anywhere}
+.uf-t .meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--ink3)}
+.uf-t .meta span{overflow-wrap:anywhere}
+.uf-item .pill{font-size:10.5px;white-space:nowrap}
+.uf-empty{padding:6px}
+@media (max-width:1100px){.uf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.uf-grid{grid-template-columns:minmax(0,1fr)}.uf h3{flex-wrap:wrap}.uf h3 .uf-st{flex-basis:100%;margin:2px 0 0}}
