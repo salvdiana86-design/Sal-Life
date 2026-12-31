@@ -22,7 +22,7 @@ import * as Obi from './views/obiettivi.js';
 import * as Pro from './views/proposte.js';
 import { seedEntities, pendingCount } from './atlas.js';
 
-const VERSION = '1.10.0';
+const VERSION = '1.10.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -346,7 +346,7 @@ function draw() {
       })
     );
   const longDate = U.parse(U.today()).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-  document.getElementById('title').textContent = n.id === 'dashboard' ? longDate.charAt(0).toUpperCase() + longDate.slice(1) : n.id === 'opportunita' ? 'Radar opportunità' : n.id === 'proposte' ? 'Guido · proposte di ATLAS' : n.name;
+  document.getElementById('title').textContent = n.id === 'dashboard' ? longDate.charAt(0).toUpperCase() + longDate.slice(1) : n.id === 'opportunita' ? 'Radar opportunità' : n.id === 'proposte' ? 'Guido · ATLAS' : n.name;
   document.getElementById('ptitle').classList.toggle('home', n.id === 'dashboard');
   document.title = `${n.name} · ${U.APP_NAME}`;
   document.getElementById('filters').innerHTML = filtersHtml(n);

@@ -5,9 +5,11 @@ import * as store from '../store.js';
 import * as A from '../atlas.js';
 import * as IO from '../io.js';
 import * as F from '../forms.js';
+import * as R from '../registro.js';
+import * as INC from './incarichi.js';
 
 const { esc, fmtDateShort } = U;
-const V = { show: 'pending' };
+const V = { show: 'pending', type: '' };
 const SHOW = [
   ['pending', 'In attesa'],
   ['future', 'Modulo Risorse'],
@@ -58,6 +60,59 @@ function messages(r) {
   return `${r.errors.map((e) => `<div class="pmsg err">${ui.icon('alert')}${esc(e)}</div>`).join('')}${r.warnings.map((w) => `<div class="pmsg warn">${ui.icon('alert')}${esc(w)}</div>`).join('')}`;
 }
 
+// ---------- Campi come proprietà: scelte leggibili invece dei codici ----------
+const ENUMS = {
+  prio: U.PRIORITIES.map((x) => [x.id, x.name]),
+  status: U.TASK_STATUS.map((x) => [x.id, x.name]),
+  stage: U.OPP_STAGES.map((x) => [x.id, x.name]),
+  channel: U.CHANNELS,
+};
+const enumFor = (p, k) => {
+  if (k === 'kind') return (p.type === 'contact' || p.target?.coll === 'contacts' ? U.CONTACT_KINDS : U.OPP_KINDS).map((x) => [x.id, x.name]);
+  if (k === 'type' && (p.type === 'contact' || p.target?.coll === 'contacts')) return U.CONTACT_TYPES.map((x) => [x.id, x.name]);
+  if (k === 'status' && p.target?.coll === 'projects') return U.PROJECT_STATUS.map((x) => [x.id, x.name]);
+  if (k === 'area') return U.AREA_IDS.map((a) => [a, U.AREAS[a].short]);
+  return ENUMS[k] || null;
+};
+const DATES = new Set(['due', 'nextFollow', 'lastContact', 'date', 'nextDate', 'expected', 'start']);
+const LISTS = { project: 'dl-projects', client: 'dl-contacts', contact: 'dl-contacts', org: 'dl-contacts', ente: 'dl-contacts', entity: 'dl-entities', opp: 'dl-opps' };
+const TYPE_ICON = { task: 'check', opportunity: 'target', contact: 'users', update: 'pen', interaction: 'phone' };
+const norm = (s) => U.norm(String(s || ''));
+const areaOf = (v) => (v ? U.AREA_IDS.find((a) => norm(a) === norm(v) || norm(U.AREAS[a].name) === norm(v) || norm(U.AREAS[a].short) === norm(v)) || '' : '');
+
+function propInput(p, k, v, open) {
+  const lab = esc(A.label(k));
+  if (k === 'areas') v = v.split(',').map((x) => U.AREAS[areaOf(x.trim())]?.short || x.trim()).filter(Boolean).join(', ');
+  if (!open) {
+    const e = enumFor(p, k);
+    const shown = e ? e.find(([id, n]) => norm(id) === norm(v) || norm(n) === norm(v))?.[1] || v : DATES.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? U.fmtDate(v) : v;
+    return `<span class="pv">${esc(shown)}</span>`;
+  }
+  const e = enumFor(p, k);
+  if (e) {
+    const hit = e.find(([id, n]) => norm(id) === norm(v) || norm(n) === norm(v));
+    const opts = [...(hit ? [] : [[v, v]]), ...e];
+    // il valore iniziale resta identico al proposto: così «modificato» scatta solo se lo cambi
+    return `<select class="pin" data-f="${esc(k)}" aria-label="${lab}">${opts.map(([id, n]) => `<option value="${esc(hit && id === hit[0] ? v : id)}" ${(hit ? id === hit[0] : id === v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  }
+  if (DATES.has(k) && /^\d{4}-\d{2}-\d{2}$/.test(v)) return `<input class="pin" type="date" data-f="${esc(k)}" value="${esc(v)}" aria-label="${lab}">`;
+  if (LONG.has(k) || v.length > 80) return `<textarea class="pin" rows="${Math.min(6, Math.max(2, Math.ceil(v.length / 60)))}" data-f="${esc(k)}" aria-label="${lab}">${esc(v)}</textarea>`;
+  return `<input class="pin" data-f="${esc(k)}" value="${esc(v)}" aria-label="${lab}" ${LISTS[k] ? `list="${LISTS[k]}"` : ''} ${k === 'email' ? 'inputmode="email"' : k === 'phone' ? 'inputmode="tel"' : ''}>`;
+}
+
+function srcChip(s) {
+  const url = U.safeUrl(s);
+  if (!url) return `<span class="pill">${esc(String(s).slice(0, 40))}</span>`;
+  let name = '';
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, '');
+    name = /mail\.google/.test(h) ? 'Gmail' : /docs\.google|drive\.google/.test(h) ? 'Google Drive' : /calendar\.google/.test(h) ? 'Calendar' : /chatgpt\.com/.test(h) ? 'ChatGPT' : h;
+  } catch {
+    name = 'link';
+  }
+  return `<a class="srcc" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${ui.icon('external')}${esc(name)}</a>`;
+}
+
 function card(p) {
   const open = p.status === 'pending';
   const r = A.prepare(p, null, { mergeInto: choice[p.id] });
@@ -65,70 +120,146 @@ function card(p) {
   const dups = open ? A.duplicatesOf(p) : [];
   const what = p.type === 'contact' ? ['un contatto simile', 'Crea un contatto nuovo'] : ['un’opportunità simile', 'Crea un’opportunità nuova'];
   const showCur = !!r.current && p.type !== 'interaction';
-  const rows = keys
-    .map((k) => {
-      const v = val(p.fields[k]);
-      const input = open ? (LONG.has(k) || v.length > 80 ? `<textarea class="ctl" rows="2" data-f="${esc(k)}" aria-label="${esc(A.label(k))}">${esc(v)}</textarea>` : `<input class="ctl" data-f="${esc(k)}" value="${esc(v)}" aria-label="${esc(A.label(k))}">`) : `<span>${esc(v)}</span>`;
-      return `<tr><th scope="row">${esc(A.label(k))}</th><td>${input}</td>${showCur ? `<td class="faint">${esc(curVal(k, r.current)) || '—'}</td>` : ''}</tr>`;
-    })
-    .join('');
-  const meta = [p.agent?.id ? `${p.agent.id.toUpperCase()}${p.agent.version ? ' ' + p.agent.version : ''}` : '', p.receivedAt ? 'ricevuta ' + fmtDateShort(p.receivedAt.slice(0, 10)) : '', p.confidence != null ? `fiducia ${Math.round(p.confidence * 100)}%` : ''].filter(Boolean).join(' · ');
+  const titleKey = p.type === 'task' ? 'title' : 'name';
+  const shortKeys = keys.filter((k) => !(LONG.has(k) || val(p.fields[k]).length > 80) && !(p.type !== 'update' && k === titleKey));
+  const longKeys = keys.filter((k) => LONG.has(k) || val(p.fields[k]).length > 80);
+  const prop = (k, wide) => {
+    const v = val(p.fields[k]);
+    const cur = showCur ? curVal(k, r.current) : '';
+    return `<label class="prop ${wide ? 'wide' : ''}"><span class="pk">${esc(A.label(k))}</span><span class="pvw">${propInput(p, k, v, open)}${showCur ? `<small class="pcur">attuale: ${esc(cur) || '—'}</small>` : ''}</span></label>`;
+  };
+  const conf = p.confidence != null ? Math.round(p.confidence * 100) : null;
+  const who = p.agent?.id ? (p.agent.id.toLowerCase() === 'guido' ? 'Guido' : p.agent.id.toUpperCase()) : 'ATLAS';
+  const when = p.receivedAt ? fmtDateShort(p.receivedAt.slice(0, 10)) : '';
+  const area = areaOf(p.fields?.area);
   const state =
     p.status === 'accepted'
-      ? `<span class="pill ok">Accettata ${p.decidedAt ? fmtDateShort(p.decidedAt.slice(0, 10)) : ''}</span>${p.result?.id ? `<button class="btn sm" data-openrec="${esc(p.id)}">${ui.icon('external')}Apri</button>` : ''}`
+      ? `<span class="pill ok">${ui.icon('ok')}Accettata${p.decidedAt ? ' il ' + fmtDateShort(p.decidedAt.slice(0, 10)) : ''}</span>${p.result?.id ? `<button class="btn sm" data-openrec="${esc(p.id)}">${ui.icon('external')}Apri</button>` : ''}`
       : p.status === 'rejected'
-        ? `<span class="pill">Rifiutata ${p.decidedAt ? fmtDateShort(p.decidedAt.slice(0, 10)) : ''}</span>`
+        ? `<span class="pill">Scartata${p.decidedAt ? ' il ' + fmtDateShort(p.decidedAt.slice(0, 10)) : ''}</span>`
         : p.status === 'invalid'
-          ? '<span class="pill">Non valida</span>'
-          : '';
-  return `<article class="card pcard ${p.status}" data-p="${esc(p.id)}">
-    <div class="ph"><span class="pill ptype">${esc(typeName(p))}</span><b>${esc(titleOf(p))}</b><span class="grow"></span><small class="faint">${esc(meta)}</small></div>
-    ${p.reason ? `<p class="preason">${esc(p.reason)}</p>` : '<p class="preason faint">Nessuna motivazione indicata.</p>'}
-    ${p.sources?.length ? `<p class="small faint" style="margin:-4px 0 8px">Fonti: ${p.sources.map((s) => (U.safeUrl(s) ? `<a href="${esc(U.safeUrl(s))}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s))).join(', ')}</p>` : ''}
-    ${
-      dups.length
-        ? `<div class="pdup"><span>Esiste già ${what[0]}. Cosa vuoi fare?</span><label class="check"><input type="radio" name="dup-${esc(p.id)}" value="" ${!choice[p.id] ? 'checked' : ''}><span>${what[1]}</span></label>${dups.map((c) => `<label class="check"><input type="radio" name="dup-${esc(p.id)}" value="${esc(c.id)}" ${choice[p.id] === c.id ? 'checked' : ''}><span>Aggiorna <b>${esc(c.name)}</b></span></label>`).join('')}</div>`
-        : ''
-    }
-    <div data-msgs>${open || p.status === 'future' ? messages(r) : ''}</div>
-    ${rows ? `<div class="tbl-wrap"><table class="tbl ptbl"><thead><tr><th>Campo</th><th>${open ? 'Proposto (modificabile)' : 'Valore'}</th>${showCur ? '<th>Attuale</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>` : ''}
-    <div class="pact">${state}${open ? `<button class="btn primary sm" data-acc="${esc(p.id)}">${ui.icon('ok')}Accetta</button>` : ''}${open || p.status === 'future' || p.status === 'invalid' ? `<button class="btn sm ghost" data-rej="${esc(p.id)}">Rifiuta</button>` : ''}</div>
+          ? '<span class="pill late">Non valida</span>'
+          : p.status === 'future'
+            ? '<span class="pill">Per il modulo Risorse</span>'
+            : '';
+  return `<article class="pc ${p.status}" data-p="${esc(p.id)}" aria-label="${esc(typeName(p))}: ${esc(titleOf(p))}">
+    <div class="pc-main">
+      <div class="pc-top"><span class="ptype">${ui.icon(TYPE_ICON[p.type] || 'inbox')}${esc(typeName(p))}</span>${area ? ui.fpill(area) : ''}<span class="grow"></span><span class="pc-who"><span class="gs" aria-hidden="true">G</span>${esc(who)}${when ? ' · ' + esc(when) : ''}</span></div>
+      <h3 class="pc-t">${esc(titleOf(p))}</h3>
+      ${p.reason ? `<p class="pc-why">${esc(p.reason)}</p>` : '<p class="pc-why faint">Nessuna motivazione indicata.</p>'}
+      ${conf !== null || p.sources?.length ? `<div class="pc-meta">${conf !== null ? `<span class="conf" data-tip="Quanto Guido è sicuro di questa proposta"><span class="cbar"><i style="width:${conf}%"></i></span>fiducia ${conf}%</span>` : ''}${(p.sources || []).map(srcChip).join('')}</div>` : ''}
+      ${
+        dups.length
+          ? `<fieldset class="pdup2"><legend>Esiste già ${what[0]}. Cosa vuoi fare?</legend><label class="opt"><input type="radio" name="dup-${esc(p.id)}" value="" ${!choice[p.id] ? 'checked' : ''}><span>${what[1]}</span></label>${dups.map((c) => `<label class="opt"><input type="radio" name="dup-${esc(p.id)}" value="${esc(c.id)}" ${choice[p.id] === c.id ? 'checked' : ''}><span>Aggiorna <b>${esc(c.name)}</b></span></label>`).join('')}</fieldset>`
+          : ''
+      }
+      <div data-msgs>${open || p.status === 'future' ? messages(r) : ''}</div>
+      <div class="pc-acts">${state}${open ? `<button class="btn primary" data-acc="${esc(p.id)}">${ui.icon('ok')}Accetta</button>` : ''}${open || p.status === 'future' || p.status === 'invalid' ? `<button class="btn ghost" data-rej="${esc(p.id)}">Scarta</button>` : ''}${open ? '<span class="pc-hint">Puoi correggere i campi prima di accettare</span>' : ''}</div>
+    </div>
+    ${keys.length ? `<div class="pc-props" role="group" aria-label="Campi della proposta">${p.type === 'update' ? '' : `<label class="prop wide pt"><span class="pk">${esc(A.label(titleKey))}</span><span class="pvw">${propInput(p, titleKey, val(p.fields[titleKey]), open)}</span></label>`}${shortKeys.map((k) => prop(k)).join('')}${longKeys.map((k) => prop(k, true)).join('')}</div>` : ''}
   </article>`;
 }
 
-export function render(root, ctx) {
+const TYPE_FILTERS = [
+  ['', 'Tutte'],
+  ['task', 'Attività'],
+  ['opportunity', 'Opportunità'],
+  ['contact', 'Contatti'],
+  ['update', 'Modifiche'],
+  ['interaction', 'Interazioni'],
+];
+
+function band(st, pendingN) {
+  const linked = R.linked();
+  const l = linked ? R.last() : null;
+  const when = l?.at ? `${U.relDay(l.at.slice(0, 10))} alle ${new Date(l.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : '';
+  const status = linked ? (l?.error ? 'ultima lettura non riuscita' : when ? `registro letto ${when}` : 'registro collegato, mai letto qui') : 'registro di ATLAS non collegato';
+  const act = linked
+    ? R.connected()
+      ? `<button class="gact" data-preg="sync" ${R.isBusy() ? 'disabled' : ''} aria-label="Rileggi il registro adesso" data-tip="Rileggi il registro adesso">${ui.icon('refresh')}</button>`
+      : `<button class="gact txt" data-preg="connect">Collega Google</button>`
+    : `<button class="gact txt" data-preg="settings">Collega il registro</button>`;
+  return `<section class="gband pband" aria-label="Registro condiviso con Guido">
+    <span class="gid"><span class="gav" aria-hidden="true">G</span><span><b>Guido · ATLAS</b><small>${esc(status)}</small></span></span>
+    <span class="grow"></span>
+    <span class="gnum" style="cursor:default"><b>${pendingN}</b><span class="gm">${pendingN === 1 ? 'proposta da valutare' : 'proposte da valutare'}</span></span>
+    <a class="gsig" href="${esc(chatLink())}" target="_blank" rel="noopener noreferrer" title="${chatLink() === CHATGPT ? 'Imposta il link della chat in Impostazioni › ATLAS' : 'La tua chat con Guido'}" style="text-decoration:none">${ui.icon('external')} Chat di Guido</a>
+    ${act}
+  </section>`;
+}
+
+function bindBand(root) {
+  root.querySelectorAll('[data-preg]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const a = b.dataset.preg;
+      if (a === 'settings') {
+        location.hash = '#impostazioni';
+        return setTimeout(() => document.getElementById('registro')?.scrollIntoView({ block: 'start' }), 250);
+      }
+      try {
+        if (a === 'connect') await R.connect();
+        const r = await R.sync({ why: 'dalla sezione Guido' });
+        ui.toast(INC.summary(r));
+      } catch (e) {
+        ui.toast(e.message);
+      }
+    })
+  );
+}
+
+export function render(root, ctx, sub) {
   const all = Object.values(ctx.st.proposals || {});
+  const tab = sub === 'incarichi' ? 'inc' : 'prop';
+  const pendN = all.filter((p) => p.status === 'pending').length;
+  const incN = INC.incCount();
+  const switcher = `<nav class="gswitch" aria-label="Sezioni di Guido"><a href="#proposte" class="${tab === 'prop' ? 'on' : ''}" ${tab === 'prop' ? 'aria-current="page"' : ''}>${ui.icon('inbox')}Proposte${pendN ? ` <span class="sn">${pendN}</span>` : ''}</a><a href="#proposte/incarichi" class="${tab === 'inc' ? 'on' : ''}" ${tab === 'inc' ? 'aria-current="page"' : ''}>${ui.icon('right')}Incarichi${incN ? ` <span class="sn" title="${incN} in corso" aria-label="${incN} in corso">${incN}</span>` : ''}</a></nav>`;
+  if (tab === 'inc') {
+    root.innerHTML = `<div class="pview">${band(ctx.st, pendN)}${switcher}${INC.workHtml()}</div>`;
+    bindBand(root);
+    INC.bind(root, ctx);
+    return;
+  }
   const count = (s) => (s === 'all' ? all.length : s === 'rejected' ? all.filter((p) => p.status === 'rejected' || p.status === 'invalid').length : all.filter((p) => p.status === s).length);
-  const list = all
-    .filter((p) => V.show === 'all' || p.status === V.show || (V.show === 'rejected' && p.status === 'invalid'))
-    .sort((a, b) => (b.receivedAt || '').localeCompare(a.receivedAt || '') || a.key.localeCompare(b.key));
+  const inTab = all.filter((p) => V.show === 'all' || p.status === V.show || (V.show === 'rejected' && p.status === 'invalid'));
+  const types = TYPE_FILTERS.filter(([k]) => !k || inTab.some((p) => p.type === k));
+  if (V.type && !types.some(([k]) => k === V.type)) V.type = '';
+  const list = inTab.filter((p) => !V.type || p.type === V.type).sort((a, b) => (b.receivedAt || '').localeCompare(a.receivedAt || '') || a.key.localeCompare(b.key));
   const clean = all.filter((p) => p.status === 'pending' && !A.prepare(p).errors.length && !A.prepare(p).warnings.length && !A.duplicatesOf(p).length);
-  root.innerHTML = `<div class="toolbar"><div class="seg" role="tablist">${SHOW.map(([k, l]) => `<button role="tab" data-show="${k}" class="${V.show === k ? 'on' : ''}" aria-selected="${V.show === k}">${l}${count(k) ? ` <span class="faint">${count(k)}</span>` : ''}</button>`).join('')}</div><span class="grow"></span>
-      <a class="btn" href="${esc(chatLink())}" target="_blank" rel="noopener noreferrer" title="${chatLink() === CHATGPT ? 'Imposta il link della chat in Impostazioni › ATLAS' : 'La tua chat con ATLAS'}">${ui.icon('external')}Apri ATLAS</a>
-      <button class="btn" data-act="export">${ui.icon('download')}Contesto per ATLAS</button>
-      <label class="btn primary">${ui.icon('upload')}Importa proposte<input type="file" accept=".json,application/json" data-import hidden></label></div>
-    ${V.show === 'pending' && clean.length > 1 ? `<div class="note-box" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${clean.length} proposte senza avvisi né doppioni.</span><button class="btn sm" data-act="accall">Accettale tutte</button></div>` : ''}
+  const dl = (id, items) => `<datalist id="${id}">${items.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>`;
+  const live = (c) => Object.values(ctx.st[c] || {});
+  root.innerHTML = `<div class="pview">
+    ${band(ctx.st, count('pending'))}
+    ${switcher}
+    <div class="ptools">
+      <div class="seg" role="tablist" aria-label="Stato delle proposte">${SHOW.map(([k, l]) => `<button role="tab" data-show="${k}" class="${V.show === k ? 'on' : ''}" aria-selected="${V.show === k}">${l}${count(k) ? ` <span class="sn">${count(k)}</span>` : ''}</button>`).join('')}</div>
+      ${types.length > 2 ? `<div class="chips" role="group" aria-label="Tipo di proposta">${types.map(([k, l]) => `<button class="chip ${(V.type || '') === k ? 'on' : ''}" data-ptype="${k}" aria-pressed="${(V.type || '') === k}">${k ? ui.icon(TYPE_ICON[k]) : ''}${l}<span class="n">${k ? inTab.filter((p) => p.type === k).length : inTab.length}</span></button>`).join('')}</div>` : ''}
+    </div>
+    ${V.show === 'pending' && clean.length > 1 ? `<div class="pready"><span>${ui.icon('ok')}<span><b>${clean.length} proposte pronte</b>: niente avvisi né doppioni.</span></span><button class="btn sm primary" data-act="accall">Accettale tutte</button></div>` : ''}
     ${
       list.length
-        ? `<div class="plist2">${list.map(card).join('')}</div>`
-        : all.length
-          ? '<div class="card empty"><b>Niente in questa vista</b>Le altre proposte sono nelle schede qui sopra.</div>'
-          : `<div class="card" style="padding:24px;max-width:760px"><h3 style="margin-top:0">Come funziona con ATLAS</h3>
-        <ol class="steps"><li><b>Esporta il contesto</b>: un file con contatti, opportunità, progetti, attività ed entità. Niente movimenti, Netto o dati fiscali.</li>
-        <li><b>Dallo ad ATLAS in ChatGPT</b> insieme alle istruzioni (sono già dentro il file, oppure copiale dal pulsante).</li>
-        <li><b>Importa qui la risposta</b>: il file JSON di ATLAS diventa un elenco di proposte. Le controlli, le correggi se serve, e accetti o rifiuti.</li></ol>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export">${ui.icon('download')}Esporta il contesto</button><button class="btn" data-act="copy">${ui.icon('copy')}Copia le istruzioni per ChatGPT</button></div></div>`
-    }`;
+        ? `<div class="pq">${list.map(card).join('')}</div>`
+        : `<div class="dcard pad pempty"><b>${V.show === 'pending' ? 'Nessuna proposta da valutare' : 'Niente in questa vista'}</b>${V.show === 'pending' ? 'Guido scrive le proposte nel registro condiviso e Regia le legge da sola, all’apertura e ogni 5 minuti. Quando ne arriva una la trovi qui.' : 'Le altre proposte sono nelle schede qui sopra.'}</div>`
+    }
+    <details class="dcard pad bridge">
+      <summary><span>Ponte via file</span><span class="pill">solo emergenza</span><span class="grow"></span>${ui.icon('down')}</summary>
+      <p class="small muted">Se il registro condiviso non funziona: esporta il contesto, dallo a Guido in ChatGPT e importa qui il file JSON che ti restituisce. Il file non contiene mai movimenti, dati di Netto Pro, parametri fiscali né compensi.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export">${ui.icon('download')}Contesto per ATLAS</button><button class="btn" data-act="copy">${ui.icon('copy')}Copia le istruzioni</button><label class="btn">${ui.icon('upload')}Importa proposte<input type="file" accept=".json,application/json" data-import hidden></label></div>
+    </details>
+    ${dl('dl-projects', live('projects').map((x) => x.name))}${dl('dl-contacts', live('contacts').map((x) => x.name))}${dl('dl-entities', live('entities').map((x) => x.name))}${dl('dl-opps', live('opps').map((x) => x.name))}
+  </div>`;
 
   root.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => ((V.show = b.dataset.show), ctx.rerender())));
+  root.querySelectorAll('[data-ptype]').forEach((b) => b.addEventListener('click', () => ((V.type = b.dataset.ptype), ctx.rerender())));
   root.querySelectorAll('[data-act=export]').forEach((b) => b.addEventListener('click', exportDialog));
   root.querySelector('[data-act=copy]')?.addEventListener('click', copyInstructions);
+  bindBand(root);
   const inp = root.querySelector('[data-import]');
   inp.addEventListener('change', async () => {
     const f = inp.files[0];
     inp.value = '';
     if (f) await importFile(f);
   });
+
   root.querySelector('[data-act=accall]')?.addEventListener('click', async () => {
     if (!(await ui.confirmDialog({ title: `Accettare ${clean.length} proposte?`, text: 'Sono quelle senza avvisi, errori o doppioni. Le altre restano in attesa.', ok: 'Accetta tutte' }))) return;
     // prima i contatti, poi il resto: un'opportunità che cita un contatto appena accettato non ha più avvisi
@@ -145,7 +276,7 @@ export function render(root, ctx) {
     }
     ui.toast(`${n} proposte accettate`);
   });
-  root.querySelectorAll('.pcard').forEach((el) => {
+  root.querySelectorAll('.pc').forEach((el) => {
     const pid = el.dataset.p;
     const edited = () => {
       const p = store.get('proposals', pid);
@@ -179,7 +310,7 @@ export function render(root, ctx) {
     });
     el.querySelector('[data-rej]')?.addEventListener('click', () => {
       A.reject(pid);
-      ui.toast('Proposta rifiutata');
+      ui.toast('Proposta scartata');
     });
     el.querySelector('[data-openrec]')?.addEventListener('click', () => openRecord(store.get('proposals', pid).result));
   });
