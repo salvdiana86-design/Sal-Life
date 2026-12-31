@@ -11,7 +11,7 @@ import { openProject, bindTasks } from './progetti.js';
 import { showView } from './attivita.js';
 import * as UF from '../ufficio.js';
 import * as R from '../registro.js';
-import { incHtml } from './incarichi.js';
+import * as INC from './incarichi.js';
 
 const { esc, fmtMin, today } = U;
 const hrs = (min) => U.fmtNum(Math.round(((Number(min) || 0) / 60) * 2) / 2) + ' h';
@@ -543,7 +543,7 @@ async function ufSync() {
 }
 async function ufItem(x, ctx) {
   if (!x) return;
-  if (x.inc) return openInc(x.inc);
+  if (x.inc) return openInc(x.inc, ctx);
   if (x.act === 'connect') {
     try {
       await R.connect();
@@ -611,23 +611,6 @@ function goRegistro() {
   location.hash = '#impostazioni';
   setTimeout(() => document.getElementById('registro')?.scrollIntoView({ block: 'start' }), 250);
 }
-function openInc(id) {
-  const inc = store.get('incarichi', id);
-  if (!inc) return;
-  const unread = inc.atlas?.state === 'completato' && !inc.readAt;
-  ui.modal({
-    title: `${R.actionOf(inc.action)?.name || inc.action} · Guido`,
-    body: `<div class="incs">${incHtml(inc).replace(/<button[^>]*data-inccancel[^>]*>.*?<\/button>/s, '')}</div><p class="small faint" style="margin:8px 0 0">Annullamenti e nuovi incarichi: <a href="#impostazioni" data-goreg>Impostazioni › ATLAS · registro condiviso</a>.</p>`,
-    ok: unread ? 'Segna come letto' : 'Chiudi',
-    cancel: unread ? 'Chiudi' : '',
-    onOpen: (m, close) =>
-      m.querySelector('[data-goreg]')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        close();
-        goRegistro();
-      }),
-    onOk: () => {
-      if (unread) R.markRead(id);
-    },
-  });
+function openInc(id, ctx) {
+  INC.openResult(id, ctx);
 }

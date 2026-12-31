@@ -28,6 +28,31 @@ export function summary(r) {
 }
 
 const ACT_ICON = { approfondisci: 'search', proposta: 'pen', candidatura: 'file', monitora: 'refresh', archivia: 'archive' };
+// Presentazione su misura: per proposte e candidature Guido ne crea una nuova per ogni opportunità
+export const DECK_ACTIONS = ['proposta', 'candidatura'];
+const DECK_HEAD = 'Presentazione su misura:';
+const DECK_RE = /^Presentazione su misura:[^\n]*\n*/;
+export function deckLine(name, brand) {
+  const who = brand ? `coerente con l’identità di ${brand}` : 'coerente con l’identità del fronte giusto (NEEDLE, DOMOTEK o DIANICA)';
+  return `${DECK_HEAD} creane una nuova dedicata a «${String(name || '').slice(0, 120)}», non riusare presentazioni generiche: ${who}, con i progetti e le competenze più pertinenti a questa opportunità. Salvala su Drive, mettila tra i Documenti dell’incarico e allegala alla bozza Gmail (se l’allegato non si può, metti il link nel testo).`;
+}
+export function withDeck(text, on, action, name, brand) {
+  const t = String(text || '').trim().replace(DECK_RE, '');
+  return on && DECK_ACTIONS.includes(action) ? `${deckLine(name, brand)}${t ? '\n\n' + t : ''}` : t;
+}
+export function brandOf(prop, opp) {
+  const raw = U.norm(String(prop?.fields?.area || ''));
+  const id = opp?.area || (raw && U.AREA_IDS.find((a) => [a, U.AREAS[a].name, U.AREAS[a].short].some((v) => U.norm(v) === raw))) || '';
+  return id && U.AREAS[id] ? U.AREAS[id].short : '';
+}
+export function deckToggle(name, on, shown) {
+  return `<label class="deckt" data-deck ${shown ? '' : 'hidden'}><input type="checkbox" name="${esc(name)}" ${on ? 'checked' : ''}><span class="ai2">${ui.icon('slides')}</span><span class="dk-t"><b>Presentazione su misura</b><small>Guido ne crea una nuova per questa opportunità e la mette nella bozza</small></span><i class="dk-sw" aria-hidden="true"></i></label>`;
+}
+function docLabel(u, n, seen) {
+  const k = /docs\.google\.com\/presentation|\.pptx?(\?|$)/i.test(u) ? 'Presentazione' : /docs\.google\.com\/spreadsheets|\.xlsx?(\?|$)/i.test(u) ? 'Foglio' : /\.pdf(\?|$)/i.test(u) ? 'PDF' : 'Documento';
+  seen[k] = (seen[k] || 0) + 1;
+  return k === 'Documento' ? `Documento ${n + 1}` : seen[k] > 1 ? `${k} ${seen[k]}` : k;
+}
 const STEPS = [
   ['', 'Richiesto'],
   ['presa_in_carico', 'Preso in carico'],
@@ -47,13 +72,13 @@ export function incHtml(i) {
   const broken = stKey === 'errore' || stKey === 'annullato' || !!i.cancelledAt;
   const steps = `<ol class="inc-steps" aria-label="Avanzamento: ${esc(st)}">${STEPS.map(([k, l], n) => `<li class="${broken ? (n === 0 ? 'done' : '') : n < idx || (n === idx && stKey === 'completato') ? 'done' : n === idx ? 'cur' : ''}"><span></span>${esc(l)}</li>`).join('')}${broken ? `<li class="${stKey === 'errore' ? 'err' : 'off'}"><span></span>${esc(stKey === 'errore' ? 'Errore' : 'Annullato')}</li>` : ''}</ol>`;
   return `<article class="inc ${tone}" data-inc="${esc(i.id)}">
-    <div class="inc-head"><span class="ptype">${ui.icon(ACT_ICON[i.action] || 'inbox')}${esc(a?.name || i.action)}</span><span class="pill ${tone === 'run' ? 'guido' : tone}">${esc(st)}</span>${waiting ? `<span class="pill" data-tip="Verrà scritto alla prossima sincronizzazione">da scrivere nel foglio</span>` : ''}<span class="grow"></span>${R.open(i) ? `<button class="btn sm ghost" data-inccancel="${esc(i.id)}">Annulla</button>` : ''}</div>
+    <div class="inc-head"><span class="ptype">${ui.icon(ACT_ICON[i.action] || 'inbox')}${esc(a?.name || i.action)}</span><span class="pill ${tone === 'run' ? 'guido' : tone}">${esc(st)}</span>${waiting ? `<span class="pill" data-tip="Verrà scritto alla prossima sincronizzazione">da scrivere nel foglio</span>` : ''}<span class="grow"></span>${R.open(i) ? `<button class="btn sm ghost" data-inccancel="${esc(i.id)}">Annulla</button>` : `<button class="btn sm ${stKey === 'completato' && !i.readAt ? 'guido' : ''}" data-incnext="${esc(i.id)}">${stKey === 'completato' && !i.readAt ? 'Leggi e decidi' : 'Prossimo passo'}</button>`}</div>
     <h4 class="inc-t">${esc(i.name)}</h4>
     <div class="inc-meta">${i.ref ? `${esc(i.ref)} · ` : ''}richiesto ${esc(whenStamp(i.requestedAt))}${at.completedAt ? ' · completato ' + esc(whenStamp(at.completedAt)) : at.updatedAt ? ' · aggiornato ' + esc(whenStamp(at.updatedAt)) : ''} · <span class="faint">${esc(i.id)}</span></div>
     ${steps}
-    ${i.instructions ? `<blockquote class="inc-ins"><span>Le tue istruzioni</span>${esc(i.instructions)}</blockquote>` : ''}
+    ${i.instructions ? (() => { const deck = DECK_RE.test(i.instructions); const rest = i.instructions.replace(DECK_RE, '').trim(); return `<blockquote class="inc-ins"><span>Le tue istruzioni</span>${deck ? `<em class="dk-chip">${ui.icon('slides')}Presentazione su misura</em>` : ''}${rest ? esc(rest) : deck ? '' : ''}</blockquote>`; })() : ''}
     ${at.result ? `<div class="inc-res"><span><i class="gs" aria-hidden="true">G</i>Risultato di Guido</span><div class="inc-text">${esc(at.result)}</div></div>` : ''}
-    ${at.docs?.length || at.gmail ? `<div class="inc-links">${(at.docs || []).map((u, n) => link(u, `Documento ${n + 1}`, 'srcc')).join('')}${at.gmail ? link(at.gmail, 'Apri la bozza in Gmail', 'srcc') : ''}</div>` : ''}
+    ${at.docs?.length || at.gmail ? `<div class="inc-links">${((seen) => (at.docs || []).map((u, n) => link(u, docLabel(u, n, seen), 'srcc')).join(''))({})}${at.gmail ? link(at.gmail, 'Apri la bozza in Gmail', 'srcc') : ''}</div>` : ''}
     ${at.errors ? `<div class="pmsg err">${ui.icon('alert')}${esc(at.errors)}</div>` : ''}
     ${at.history?.length ? `<details class="inc-hist"><summary>Storico (${at.history.length})</summary><div class="small muted inc-text">${at.history.map(esc).join('\n')}</div></details>` : ''}
   </article>`;
@@ -108,7 +133,8 @@ export function workHtml() {
         <div class="dh" style="padding:0 0 12px"><h3>Assegna un incarico a Guido</h3><small>Guido lo prende alla prossima esecuzione di ATLAS: non è in tempo reale</small></div>
         <label class="field"><span>1 · Su quale opportunità</span><select class="ctl" name="key">${[['', 'Scegli dal registro…'], ...rows.map((p) => [p.key, `${p.sheet.ref ? p.sheet.ref + ' · ' : ''}${p.fields?.name || p.sheet.name || p.key} — ${PSTATUS[p.status] || p.status}`])].map(([v, t]) => `<option value="${esc(v)}" ${v === draft.key ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <fieldset class="actcs"><legend>2 · Cosa deve fare</legend>${R.ACTIONS.map((x) => `<label class="actc"><input type="radio" name="action" value="${esc(x.id)}" ${x.id === act.id ? 'checked' : ''}><span class="ai2">${ui.icon(ACT_ICON[x.id] || 'inbox')}</span><b>${esc(x.label)}</b><small>${esc(x.hint)}</small></label>`).join('')}</fieldset>
-        <label class="field"><span>3 · Istruzioni per Guido <span class="faint">(facoltative)</span></span><textarea class="ctl" name="text" rows="3" maxlength="2000" placeholder="Es. tono informale, cita il workshop di Follonica, allega il portfolio NEEDLE">${esc(draft.text)}</textarea><small>Le scrive nel foglio così come sono. Approvare un’opportunità e assegnare un incarico restano due cose distinte.</small></label>
+        ${deckToggle('deck', draft.deck !== false, DECK_ACTIONS.includes(act.id))}
+        <label class="field"><span>3 · Istruzioni per Guido <span class="faint">(facoltative)</span></span><textarea class="ctl" name="text" rows="3" maxlength="1500" placeholder="Es. tono informale, cita il workshop di Follonica, metti in evidenza i progetti simili">${esc(draft.text)}</textarea><small>Le scrive nel foglio così come sono. Approvare un’opportunità e assegnare un incarico restano due cose distinte.</small></label>
         <div style="display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:4px"><button class="btn guido" type="submit">${ui.icon('right')}Assegna a Guido</button></div>
       </form>`
         : sh
@@ -117,6 +143,83 @@ export function workHtml() {
     }
     ${incs.length ? `<div class="inc-h"><h3 class="disp">Incarichi</h3><small>${openN} in corso · ${incs.length} in tutto</small></div><div class="incs">${incs.slice(0, 40).map(incHtml).join('')}</div>` : ''}
   </div>`;
+}
+
+// Finestra del risultato: leggi cosa ha fatto Guido e decidi subito il prossimo passo
+const NEXT = { approfondisci: 'proposta', proposta: 'monitora', candidatura: 'monitora', monitora: 'proposta', archivia: 'approfondisci' };
+export function openResult(id, ctx) {
+  const inc = store.get('incarichi', id);
+  if (!inc) return;
+  const at = inc.atlas || {};
+  const unread = at.state === 'completato' && !inc.readAt;
+  const prop = store.list('proposals').find((x) => x.key === inc.key && x.sheet);
+  const canNext = !!(R.sheet()?.id && prop);
+  const oppId = inc.opp || (prop?.status === 'accepted' && prop.result?.coll === 'opps' ? prop.result.id : '');
+  const opp = oppId ? store.get('opps', oppId) : null;
+  const brand = brandOf(prop, opp);
+  const emails = [...new Set(`${at.result || ''} ${prop?.fields?.email || ''}`.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || [])].slice(0, 2);
+  const sugg = [...emails.map((e) => `Scrivi a ${e}`), 'Chiedi un incontro conoscitivo', 'Metti in evidenza i progetti simili', 'Tono cordiale e breve', 'Proponi un sopralluogo'];
+  const def = R.actionOf(NEXT[inc.action]) ? NEXT[inc.action] : 'proposta';
+  const card = incHtml(inc).replace(/<button[^>]*data-inc(cancel|next)[^>]*>.*?<\/button>/gs, '');
+  ui.modal({
+    title: `${R.actionOf(inc.action)?.name || inc.action} · Guido`,
+    body: `<div tabindex="-1" autofocus></div><div class="incs">${card}</div>
+      ${unread || opp ? `<div class="rq-acts">${opp ? `<button type="button" class="btn sm" data-openopp>${ui.icon('target')}Apri l’opportunità</button>` : ''}${unread ? `<button type="button" class="btn sm ghost" data-markread>${ui.icon('ok')}Segna come letto e basta</button>` : ''}</div>` : ''}
+      ${
+        canNext
+          ? `<section class="nextstep" aria-label="Prossimo passo">
+        <h4>E adesso? Decidi il prossimo passo</h4>
+        <fieldset class="actcs sm"><legend class="sr-only">Cosa deve fare Guido</legend>${R.ACTIONS.map((x) => `<label class="actc"><input type="radio" name="nact" value="${esc(x.id)}" ${x.id === def ? 'checked' : ''}><span class="ai2">${ui.icon(ACT_ICON[x.id] || 'inbox')}</span><b>${esc(x.label)}</b><small>${esc(x.hint)}</small></label>`).join('')}</fieldset>
+        <p class="nhint" data-nhint>${esc(R.actionOf(def)?.hint || '')}</p>
+        ${deckToggle('ndeck', true, DECK_ACTIONS.includes(def))}
+        <label class="field"><span>Istruzioni per Guido</span><textarea class="ctl" name="ntext" rows="3" maxlength="1500" placeholder="Es. scrivi a ${esc(emails[0] || 'info@…')}${brand ? ' presentando ' + esc(brand) : ''}, tono cordiale, proponi un incontro a gennaio"></textarea></label>
+        <div class="sugg" aria-label="Suggerimenti da aggiungere">${sugg.map((t) => `<button type="button" class="chip" data-sugg="${esc(t)}">${ui.icon('plus')}${esc(t)}</button>`).join('')}</div>
+        <p class="small faint" style="margin:0">Guido prepara la bozza Gmail e, se attivo, la presentazione su misura: non invia nulla senza la tua approvazione.</p>
+      </section>`
+          : `<p class="small faint" style="margin:10px 0 0">Questa opportunità non è nel registro collegato: il prossimo passo si assegna da <a href="#proposte/incarichi" data-gowork>Guido › Incarichi</a>.</p>`
+      }`,
+    ok: canNext ? 'Assegna a Guido' : unread ? 'Segna come letto' : 'Chiudi',
+    cancel: canNext || unread ? 'Chiudi' : '',
+    onOpen: (m, close) => {
+      m.querySelectorAll('input[name=nact]').forEach((r) =>
+        r.addEventListener('change', () => {
+          m.querySelector('[data-nhint]').textContent = R.actionOf(r.value)?.hint || '';
+          m.querySelector('[data-deck]').hidden = !DECK_ACTIONS.includes(r.value);
+        })
+      );
+      m.querySelectorAll('[data-sugg]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const ta = m.querySelector('[name=ntext]');
+          ta.value = (ta.value.trim() ? ta.value.trim().replace(/[.;,]?$/, '. ') : '') + b.dataset.sugg;
+          b.disabled = true;
+          ta.focus();
+        })
+      );
+      m.querySelector('[data-markread]')?.addEventListener('click', () => {
+        R.markRead(id);
+        close();
+        ui.toast('Segnato come letto');
+      });
+      m.querySelector('[data-openopp]')?.addEventListener('click', () => {
+        close();
+        ctx?.openOpp?.(oppId);
+      });
+      m.querySelector('[data-gowork]')?.addEventListener('click', () => close());
+    },
+    onOk: async (m) => {
+      if (!canNext) {
+        if (unread) R.markRead(id);
+        return true;
+      }
+      const action = m.elements.nact.value;
+      const text = m.elements.ntext.value;
+      const nu = R.assign({ key: inc.key, action, instructions: withDeck(text, m.elements.ndeck?.checked, action, prop.fields?.name || prop.sheet?.name || inc.name, brand) });
+      if (unread) R.markRead(id);
+      if (R.connected()) await doSync('prossimo passo');
+      else ui.toast(`Incarico ${nu.id} salvato: lo scrivo nel foglio appena colleghi Google`);
+      return true;
+    },
+  });
 }
 
 async function doSync(why) {
@@ -169,14 +272,14 @@ export function bind(root, ctx) {
   const f = root.querySelector('[data-incform]');
   if (f) {
     const keep = () => {
-      draft = { key: f.elements.key.value, action: f.elements.action.value, text: f.elements.text.value };
+      draft = { key: f.elements.key.value, action: f.elements.action.value, text: f.elements.text.value, deck: f.elements.deck ? f.elements.deck.checked : true };
     };
     f.addEventListener('input', keep);
     f.addEventListener('change', (e) => {
       keep();
       if (e.target.name === 'action') {
-        const hint = e.target.closest('.field')?.querySelector('small');
-        if (hint) hint.textContent = R.actionOf(draft.action)?.hint || '';
+        const dk = f.querySelector('[data-deck]');
+        if (dk) dk.hidden = !DECK_ACTIONS.includes(draft.action);
       }
     });
     f.addEventListener('submit', async (e) => {
@@ -184,8 +287,11 @@ export function bind(root, ctx) {
       keep();
       if (!draft.key) return ui.toast('Scegli un’opportunità del registro');
       try {
-        const inc = R.assign({ key: draft.key, action: draft.action, instructions: draft.text });
-        draft = { key: '', action: 'approfondisci', text: '' };
+        const prop = store.list('proposals').find((x) => x.key === draft.key && x.sheet);
+        const opp = prop?.status === 'accepted' && prop.result?.coll === 'opps' ? store.get('opps', prop.result.id) : null;
+        const pname = prop?.fields?.name || prop?.sheet?.name || draft.key;
+        const inc = R.assign({ key: draft.key, action: draft.action, instructions: withDeck(draft.text, draft.deck !== false, draft.action, pname, brandOf(prop, opp)) });
+        draft = { key: '', action: 'approfondisci', text: '', deck: true };
         if (R.connected()) await doSync('incarico assegnato');
         else ui.toast(`Incarico ${inc.id} salvato: lo scrivo nel foglio appena colleghi Google`);
       } catch (err) {
@@ -194,6 +300,7 @@ export function bind(root, ctx) {
       ctx.rerender();
     });
   }
+  root.querySelectorAll('[data-incnext]').forEach((b) => b.addEventListener('click', () => openResult(b.dataset.incnext, ctx)));
   root.querySelectorAll('[data-inccancel]').forEach((b) =>
     b.addEventListener('click', () =>
       ui.modal({
