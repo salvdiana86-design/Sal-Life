@@ -23,24 +23,19 @@ export function render(root, ctx) {
     list = list.filter((o) => U.norm(`${o.name} ${o.ente} ${o.notes} ${o.nextAction}`).includes(q));
   }
   const devMin = U.sum(Object.values(st.time).filter((e) => e.opp && calc.inRange(e.date, ctx.range)), (e) => e.min);
+  const fromAtlas = atlasIds(st);
+  const allOpen = Object.values(st.opps).filter((o) => U.OPP_OPEN.includes(o.stage));
+  const chips = ['all', ...U.AREA_IDS]
+    .map((a) => {
+      const n = a === 'all' ? allOpen.length : allOpen.filter((o) => o.area === a).length;
+      const on = (ctx.area || 'all') === a;
+      return `<button class="chip ${on ? 'on' : ''}" data-farea="${a}" aria-pressed="${on}">${a === 'all' ? '' : ui.shape(a)}<span>${a === 'all' ? 'Tutti' : esc(AREAS[a].short)}</span><span class="n">${n}</span></button>`;
+    })
+    .join('');
   root.innerHTML = `
-  <div class="kpis" style="margin-bottom:14px">
-    <div class="kpi"><span>Opportunità aperte</span><b>${s.active.length}</b><small>${s.overdue.length ? s.overdue.length + ' con scadenza passata' : 'in pipeline'}</small></div>
-    <div class="kpi" data-tip="Valore potenziale\\nSomma dei tuoi compensi possibili sulle opportunità aperte"><span>Valore potenziale</span><b>${fmtEur0(s.potenziale)}</b><small>solo la tua parte</small></div>
-    <div class="kpi" data-tip="Valore ponderato\\nCompenso possibile × probabilità di acquisizione"><span>Valore ponderato</span><b>${fmtEur0(s.ponderato)}</b><small>quanto ti aspetti davvero</small></div>
-    <div class="kpi"><span>Acquisite quest'anno</span><b>${fmtEur0(s.wonYearValue)}</b><small>${s.wonYear.length} incarichi</small></div>
-    <div class="kpi" data-tip="Tasso di successo\\nAcquisite su chiuse (acquisite + non acquisite), ultimi 12 mesi"><span>Tasso di successo</span><b>${s.winRate === null ? '—' : s.winRate + '%'}</b><small>ultimi 12 mesi</small></div>
-    <div class="kpi"><span>Tempo investito</span><b>${U.fmtNum(devMin / 60)} h</b><small>sulle opportunità · ${esc(ctx.periodName.toLowerCase())}</small></div>
-  </div>
-  ${
-    s.dueSoon.length || s.overdue.length
-      ? `<div class="card" style="margin-bottom:14px"><h3>Scadenze di bandi e proposte<span class="grow"></span><small>prossimi 30 giorni</small></h3><div class="tasks">${[...s.overdue, ...s.dueSoon]
-          .map(
-            (o) => `<button class="task" data-o="${o.id}" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;grid-template-columns:76px minmax(0,1fr) auto"><span class="small ${o.due < t ? 'late-t' : U.daysBetween(t, o.due) <= 7 ? 'soon-t' : 'muted'}">${esc(o.due < t ? 'scaduta' : U.relDay(o.due))}</span><span class="tt"><span>${esc(o.name)}</span><span class="meta">${o.area ? ui.areaTag(o.area) : ''}<span>${esc(stageName(o.stage))}</span>${o.nextAction ? `<span>→ ${esc(o.nextAction)}</span>` : '<span class="soon-t">nessuna prossima azione</span>'}</span></span><span class="num small">${fmtEur0(o.amount)}</span></button>`
-          )
-          .join('')}</div></div>`
-      : ''
-  }
+  <div class="chips" style="margin:0 0 14px" role="group" aria-label="Filtra per fronte">${chips}</div>
+  ${Object.keys(st.opps).length ? charts(st, ctx, fromAtlas) : ''}
+  <div class="rsum"><span><b>${s.active.length}</b> aperte${s.overdue.length ? ` · <b class="late-t">${s.overdue.length}</b> con scadenza passata` : ''}</span><span data-tip="Valore potenziale\nSomma dei tuoi compensi possibili sulle opportunità aperte">potenziale <b>${fmtEur0(s.potenziale)}</b></span><span data-tip="Valore ponderato\nCompenso possibile × probabilità di acquisizione">ponderato <b>${fmtEur0(s.ponderato)}</b></span><span>acquisite quest'anno <b>${fmtEur0(s.wonYearValue)}</b> (${s.wonYear.length})</span><span data-tip="Tasso di successo\nAcquisite su chiuse, ultimi 12 mesi">successo <b>${s.winRate === null ? '—' : s.winRate + '%'}</b></span><span>tempo investito <b>${U.fmtNum(devMin / 60)} h</b> · ${esc(ctx.periodName.toLowerCase())}</span></div>
   <div class="toolbar"><div class="seg" role="tablist">${[
     ['pipeline', 'Pipeline', 'kanban'],
     ['tabella', 'Tabella', 'table'],
@@ -60,6 +55,7 @@ export function render(root, ctx) {
 
 function pipeline(ctx) {
   const t = today();
+  const fromAtlas = atlasIds(ctx.st);
   const all = Object.values(ctx.st.opps).filter((o) => (ctx.area === 'all' || o.area === ctx.area) && (!V.q || U.norm(`${o.name} ${o.ente}`).includes(U.norm(V.q))));
   const from90 = U.addDays(t, -90);
   return `<div class="kanban" style="grid-auto-columns:minmax(230px,1fr)">${U.OPP_STAGES.map((sg) => {
@@ -67,13 +63,13 @@ function pipeline(ctx) {
     if (!U.OPP_OPEN.includes(sg.id)) items = items.filter((o) => (o.closed || '') >= from90);
     items.sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
     const tot = U.sum(items, (o) => o.amount);
-    return `<div class="col" data-col="${sg.id}"><h4><span>${esc(sg.short)}</span><span class="c">${items.length}${tot ? ' · ' + fmtEur0(tot) : ''}</span></h4>${items
+    return `<div class="col" data-col="${sg.id}"><h4><span>${esc(sg.short)}</span><span class="c">${items.length}</span>${tot ? `<span class="c" title="Importo totale della colonna">${fmtEur0(tot)}</span>` : ''}</h4>${items
       .map(
-        (o) => `<div class="kcard" draggable="true" data-drag="${o.id}" data-o="${o.id}"><div class="kt">${esc(o.name)}</div>
-          <div class="km"><span>${esc(kindName(o.kind))}</span>${o.area ? `<i class="dot ${o.area}" title="${esc(AREAS[o.area].name)}"></i>` : ''}</div>
-          ${o.ente ? `<div class="small muted">${esc(o.ente)}</div>` : ''}
-          ${o.nextAction && U.OPP_OPEN.includes(o.stage) ? `<div class="small">→ ${esc(o.nextAction)}</div>` : ''}
-          <div class="km"><span class="${o.due && o.due < t && U.OPP_OPEN.includes(o.stage) ? 'late-t' : ''}">${o.due ? 'scad. ' + fmtDateShort(o.due) : ''}</span><span class="num">${o.amount ? fmtEur0(o.amount) : ''}${U.OPP_OPEN.includes(o.stage) && o.prob ? ` · ${o.prob}%` : ''}</span></div></div>`
+        (o) => `<div class="kcard" draggable="true" data-drag="${o.id}" data-o="${o.id}" tabindex="0" role="button" aria-label="${esc(o.name)}">
+          <div class="kh">${o.area ? ui.fpill(o.area) : '<span class="fp">—</span>'}<span>${esc(kindName(o.kind))}</span></div>
+          <div class="kt">${esc(o.name)}</div>
+          ${o.nextAction && U.OPP_OPEN.includes(o.stage) ? `<div class="kn" title="${esc(o.nextAction)}">→ ${esc(o.nextAction)}</div>` : o.ente ? `<div class="kn">${esc(o.ente)}</div>` : ''}
+          <div class="kf"><span class="${o.due && o.due < t && U.OPP_OPEN.includes(o.stage) ? 'late-t' : ''}">${o.due ? ui.icon('calendar') .replace('class="i ', 'style="width:13px;height:13px;vertical-align:-2px" class="i ') + ' ' + esc(U.relDay(o.due)) : ''}</span><span>${fromAtlas.has(o.id) ? '<span class="gs" aria-hidden="true">G</span>ATLAS' : o.amount ? `<span class="num">${fmtEur0(o.amount)}${U.OPP_OPEN.includes(o.stage) && o.prob ? ` · ${o.prob}%` : ''}</span>` : ''}</span></div></div>`
       )
       .join('')}</div>`;
   }).join('')}</div><p class="small faint">Trascina una scheda per cambiare fase. Le colonne chiuse mostrano gli ultimi 90 giorni; tutte le altre sono in Tabella.</p>`;
@@ -103,6 +99,8 @@ function bind(root, ctx) {
   root.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => ((V.show = b.dataset.show), ctx.rerender())));
   root.querySelectorAll('th[data-sort]').forEach((th) => th.addEventListener('click', () => (ui.toggleSort(V.sort, th.dataset.sort), ctx.rerender())));
   root.querySelectorAll('[data-o]').forEach((b) => b.addEventListener('click', () => openOpp(b.dataset.o)));
+  root.querySelectorAll('.kcard[data-o]').forEach((b) => b.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOpp(b.dataset.o))));
+  root.querySelectorAll('[data-farea]').forEach((b) => b.addEventListener('click', () => ctx.setArea?.(b.dataset.farea)));
   root.querySelector('[data-act=new]').onclick = () => newOpp();
   const q = root.querySelector('[data-q]');
   q.addEventListener(
@@ -314,3 +312,50 @@ export function openOpp(id) {
   });
 }
 void AREAS;
+
+// Opportunità arrivate da ATLAS (proposte accettate)
+function atlasIds(st) {
+  return new Set(Object.values(st.proposals || {}).filter((p) => p.status === 'accepted' && p.result?.coll === 'opps').map((p) => p.result.id));
+}
+
+// Grafici del Radar: aperte per fase e per fronte, scadenze dei prossimi 30 giorni
+function charts(st, ctx, fromAtlas) {
+  const t = today();
+  const inA = (o) => ctx.area === 'all' || o.area === ctx.area;
+  const open = Object.values(st.opps).filter((o) => U.OPP_OPEN.includes(o.stage) && inA(o));
+  const ids = [...U.AREA_IDS, ''];
+  const rows = U.OPP_STAGES.filter((sg) => U.OPP_OPEN.includes(sg.id)).map((sg) => {
+    const items = open.filter((o) => o.stage === sg.id);
+    return { sg, n: items.length, parts: ids.map((a) => ({ a, n: items.filter((o) => (o.area || '') === a).length })).filter((x) => x.n) };
+  });
+  const max = Math.max(4, ...rows.map((r) => r.n));
+  const phase = rows
+    .map(
+      (r) => `<div class="phr"><span class="ph">${esc(r.sg.short)}</span><span class="tr">${r.parts
+        .map((x, i) => `<span style="width:${((x.n / max) * 100).toFixed(2)}%;background:${x.a ? `var(--${x.a})` : 'var(--line2)'}${i === r.parts.length - 1 ? ';border-radius:0 4px 4px 0' : ''}" data-tip="${esc(`${r.sg.short}\n${x.a ? AREAS[x.a].short : 'Senza fronte'}: ${x.n}`)}"></span>`)
+        .join('')}</span><b>${r.n}</b></div>`
+    )
+    .join('');
+  const D = 30;
+  const stack = {};
+  const dots = open
+    .filter((o) => o.due && o.due <= U.addDays(t, D))
+    .sort((a, b) => a.due.localeCompare(b.due))
+    .map((o) => {
+      const late = o.due < t;
+      const d = late ? 0 : U.daysBetween(t, o.due);
+      const k = stack[d] || 0;
+      stack[d] = k + 1;
+      const tip = `${o.name}\n${late ? 'scaduta ' + U.relDay(o.due) : U.relDay(o.due)} · ${U.OPP_STAGES.find((x) => x.id === o.stage)?.short || ''}${fromAtlas.has(o.id) ? '\nda ATLAS' : ''}`;
+      return `<button class="dt2" data-o="${o.id}" style="left:${((d / D) * 100).toFixed(2)}%;bottom:${4 + Math.min(k, 3) * 18}px;${late ? 'box-shadow:0 0 0 2px var(--danger)' : ''}" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ', '))}">${ui.shape(o.area, 12)}</button>`;
+    })
+    .join('');
+  const ticks = [0, 7, 14, 21, 30].map((d) => `<span style="left:${((d / D) * 100).toFixed(2)}%">${d === 0 ? 'oggi' : esc(fmtDateShort(U.addDays(t, d)))}</span>`).join('');
+  const noDate = open.filter((o) => !o.due).length;
+  return `<div class="rcharts">
+    <section class="dcard pad" aria-label="Opportunità aperte per fase"><div class="dh" style="padding:0 0 10px"><h3>Per fase</h3><small>aperte, divise per fronte</small></div>${open.length ? phase : '<div class="dempty" style="padding:6px 0">Nessuna opportunità aperta.</div>'}</section>
+    <section class="dcard pad" aria-label="Scadenze dei prossimi 30 giorni"><div class="dh" style="padding:0 0 8px"><h3>Prossimi 30 giorni</h3><small>scadenze delle opportunità aperte${noDate ? ` · ${noDate} senza data` : ''}</small></div>
+      <div class="tl30"><span class="tday"></span><span class="base"></span>${dots || '<span class="small muted" style="position:absolute;left:12px;top:24px">Nessuna scadenza nei prossimi 30 giorni.</span>'}</div>
+      <div class="tl30x">${ticks}</div></section>
+  </div>`;
+}

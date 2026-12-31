@@ -77,20 +77,26 @@ export function attention(ctx) {
   return out;
 }
 
+const { shape, fpill } = ui;
+const NUMW = ['Zero', 'Una', 'Due', 'Tre', 'Quattro', 'Cinque', 'Sei', 'Sette', 'Otto', 'Nove', 'Dieci'];
+const h1 = (min) => (min ? hrs(min) : '0');
+const ICON_TXT = { late: '!', warn: '!', info: 'i', ok: '✓', '': '·' };
+
+let expandDec = false;
+
 export function render(root, ctx) {
-  const { st, stats, range } = ctx;
+  const { st, stats } = ctx;
   const area = ctx.area || 'all';
   const t = today();
   const has = Object.keys(st.projects).length + Object.keys(st.tasks).length + Object.keys(st.time).length + Object.keys(st.contacts).length + Object.keys(st.opps).length > 0;
   if (!has) {
-    root.innerHTML = `<div class="card" style="padding:28px;max-width:720px">
-      <h2 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em">Benvenuto in Regia Pro</h2>
-      <p class="muted" style="margin:0 0 18px">Tutto il tuo lavoro in un posto: NEEDLE, DOMOTEK e DIANICA. Parti da qui:</p>
+    root.innerHTML = `<div class="dash"><div class="hello"><div><div class="dt">${esc(longDate(t))}</div><h2 class="disp">Benvenuto in Regia.<br><span>Tre fronti, una sola scrivania.</span></h2></div></div>
+      <div class="dcard pad"><p class="muted" style="margin:0 0 16px">Tutto il tuo lavoro in un posto: NEEDLE, DOMOTEK e DIANICA. Parti da qui:</p>
       <div class="grid g3">
-        <button class="kpi" style="text-align:left" data-start="task" data-go><span>${ui.icon('check')} Primo passo</span><b style="font-size:16px">Scrivi cosa devi fare</b><small>Un'attività con una data</small></button>
-        <button class="kpi" style="text-align:left" data-start="notion" data-go><span>${ui.icon('upload')} Da Notion</span><b style="font-size:16px">Importa le tue attività</b><small>Dal CSV esportato da Notion</small></button>
-        <button class="kpi" style="text-align:left" data-start="demo" data-go><span>${ui.icon('dashboard')} Prova</span><b style="font-size:16px">Esplora con dati di esempio</b><small>Si tolgono con un tocco</small></button>
-      </div></div>`;
+        <button class="kpi" style="text-align:left;cursor:pointer" data-start="task"><span>${ui.icon('check')} Primo passo</span><b style="font-size:17px">Scrivi cosa devi fare</b><small>Un'attività con una data</small></button>
+        <button class="kpi" style="text-align:left;cursor:pointer" data-start="notion"><span>${ui.icon('upload')} Da Notion</span><b style="font-size:17px">Importa le tue attività</b><small>Dal CSV esportato da Notion</small></button>
+        <button class="kpi" style="text-align:left;cursor:pointer" data-start="demo"><span>${ui.icon('dashboard')} Prova</span><b style="font-size:17px">Esplora con dati di esempio</b><small>Si tolgono con un tocco</small></button>
+      </div></div></div>`;
     root.querySelector('[data-start=task]').onclick = () => F.openTask(null, { due: t });
     root.querySelector('[data-start=notion]').onclick = () => (location.hash = '#impostazioni');
     root.querySelector('[data-start=demo]').onclick = () => ctx.loadDemo();
@@ -98,85 +104,63 @@ export function render(root, ctx) {
   }
   const sa = scoped(st, area);
   const b = calc.taskBuckets(sa);
-  const all = Object.values(sa.tasks);
-  const doneToday = all.filter((x) => x.status === 'fatto' && x.done === t).length;
-  const wFrom = U.startOfWeek(t);
-  const wTo = U.addDays(wFrom, 6);
-  const weekOpen = all.filter((x) => x.status !== 'fatto' && x.due && x.due >= t && x.due <= wTo);
-  const weekDone = all.filter((x) => x.status === 'fatto' && x.done >= wFrom && x.done <= wTo).length;
-  const wk = calc.timeStats(st, { from: wFrom, to: wTo }, area);
-  const weeklyH = Number(st.settings.weeklyHours) || 40;
-  // carico: ore stimate ancora da fare (scadute + fino a domenica) contro le ore che restano nella settimana
   const tt = calc.taskTime(st);
   const remEst = (x) => Math.max(0, (Number(x.est) || 0) - (tt[x.id] || 0));
-  const loadMin = U.sum([...b.overdue, ...weekOpen], remEst);
-  const leftMin = Math.max(0, weeklyH * 60 - wk.min);
-  const noEstWeek = [...b.overdue, ...weekOpen].filter((x) => !Number(x.est)).length;
-  const inA = (p) => area === 'all' || p.area === area;
-  const activeP = Object.values(st.projects).filter((p) => p.status === 'in_corso' && inA(p));
-  const lateP = activeP.filter((p) => stats[p.id]?.overdue).length;
-  const openByP = new Set(Object.values(st.tasks).filter((x) => x.status !== 'fatto').map((x) => x.project));
-  const noNextP = activeP.filter((p) => !openByP.has(p.id) && !p.nextAction).length;
-  const os = calc.oppStats(st, area);
-  const opp14 = os.dueSoon.filter((o) => o.due <= U.addDays(t, 14));
-  const fu = Object.values(st.contacts).filter((c) => c.nextFollow && c.nextFollow <= U.addDays(t, 7));
-  const ts = calc.timeStats(st, range, area);
-  const pLabel = ctx.periodName.toLowerCase();
   const uf = UF.overview(st);
-  const att = attention({ ...ctx, uf });
+  const att = attention({ ...ctx, uf }).filter((a) => a.scroll !== 'ufficio');
   const days = calc.workload(st, t, 7, area);
+  const open = Object.values(sa.tasks).filter((x) => x.status !== 'fatto');
+  const list = [...open.filter((x) => x.due && x.due < t).sort((a, c) => a.due.localeCompare(c.due)), ...open.filter((x) => x.due === t).sort((a, c) => (a.time || '99').localeCompare(c.time || '99'))];
+  const planned = U.sum(list, remEst);
+  const cap0 = days[0].cap;
+  const n = list.length;
+  const hour = new Date().getHours();
+  const hi = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const nick = st.settings.nickname || 'Saso';
+  const lastDay = t.slice(5) === '12-31';
+  const line = n ? `${NUMW[n] || n} ${n === 1 ? 'cosa' : 'cose'} ${lastDay ? "e poi l'anno è chiuso." : 'da chiudere oggi.'}` : 'Niente in scadenza oggi.';
+  const dec = [...uf.pri.map((x, i) => ({ ...x, k: 'pri:' + i, g: true })), ...att.map((a, i) => ({ title: a.txt, sub: a.sub, lvl: a.lvl, k: 'att:' + i }))];
 
   root.innerHTML = `<div class="dash">
-  <div class="kpis k4">
-    <div class="kpi hero" data-view="oggi"><span>Da fare oggi</span><b>${b.today.length}</b><small>${doneToday ? doneToday + ' già fatte · ' : ''}${b.today.length ? hrs(U.sum(b.today, remEst)) + ' stimate' : 'nessuna in programma'}</small></div>
-    <div class="kpi" data-view="oggi" data-tip="Attività scadute\nAttività aperte con la data già passata: completale o dagli una nuova data"><span>Scadute</span><b class="${b.overdue.length ? 'down' : ''}">${b.overdue.length}</b><small>${b.overdue.length ? 'da ripianificare' : 'tutto in pari'}</small></div>
-    <div class="kpi" data-view="settimana"><span>Resto della settimana</span><b>${weekOpen.length}</b><small>attività fino a domenica · ${weekDone} fatte</small></div>
-    <div class="kpi" data-view="settimana" data-tip="Carico della settimana\nOre stimate ancora da fare sulle attività scadute e in scadenza fino a domenica, contro le ore che ti restano (ore settimanali meno quelle già registrate)"><span>Carico della settimana</span><b class="${loadMin > leftMin ? 'down' : ''}">${hrs(loadMin)}</b><small>su ${hrs(leftMin)} disponibili${noEstWeek ? ' · ' + noEstWeek + ' senza stima' : ''}</small></div>
-    <div class="kpi" data-go="#tempo"><span>Ore lavorate</span><b>${hrs(wk.min)}</b><small>questa settimana · obiettivo ${weeklyH} h</small></div>
-    <div class="kpi" data-view="tutte" data-tip="Senza data\nAttività aperte che non hai ancora messo in calendario"><span>Da pianificare</span><b>${b.nodate.length}</b><small>attività senza data</small></div>
-    <div class="kpi" data-go="#progetti"><span>Progetti in corso</span><b>${activeP.length}</b><small>${lateP ? lateP + ' in ritardo · ' : ''}${noNextP ? noNextP + ' senza prossima azione' : 'tutti con un prossimo passo'}</small></div>
-    <div class="kpi" data-go="#opportunita"><span>Bandi e follow-up</span><b>${opp14.length + fu.length}</b><small>${opp14.length} ${opp14.length === 1 ? 'scadenza' : 'scadenze'} in 14 gg · ${fu.length} follow-up</small></div>
-  </div>
-  ${ufficio(uf)}
-  <div class="grid g2 first">
-    <div class="card"><h3>Scrivania di oggi<span class="grow"></span><a href="#attivita" class="small muted" data-view="oggi">Tutte le attività</a></h3>
-      <form class="qadd" data-qadd style="margin-bottom:8px"><input class="ctl" name="t" placeholder="Aggiungi al volo… (domani, 15:30, !alta, #progetto)" autocomplete="off" aria-label="Nuova attività"></form>
-      ${desk(sa)}</div>
-    <div class="card"><h3>Punti di attenzione<span class="grow"></span><small>${att.length || 'tutto in ordine'}</small></h3>
-      ${att.length ? `<div class="tasks">${att.map((a, i) => `<button class="task" data-att="${i}" style="text-align:left;border:0;background:none;width:100%;cursor:pointer;grid-template-columns:20px minmax(0,1fr) auto"><span class="dot" style="width:9px;height:9px;background:var(--${a.lvl === 'late' ? 'danger' : a.lvl === 'warn' ? 'warn' : 'ink3'})"></span><span class="tt"><span>${esc(a.txt)}</span><span class="meta"><span>${esc(a.sub || '')}</span></span></span>${ui.icon('right', 'faint')}</button>`).join('')}</div>` : '<div class="empty small"><b>Niente da segnalare</b>Scadenze, progetti e tempi sono sotto controllo.</div>'}
+  <div class="hello">
+    <div><h2 class="disp">${esc(hi)}, ${esc(nick)}.<br><span>${esc(line)}</span></h2></div>
+    <div class="hst">
+      <button data-view="oggi"><b>${n}</b> da chiudere</button>
+      <button data-view="oggi"><b class="${b.overdue.length ? 'late-t' : ''}">${b.overdue.length}</b> ${b.overdue.length === 1 ? 'scaduta' : 'scadute'}</button>
+      <button data-view="settimana"><b>${h1(planned)}</b> pianificate</button>
+      <button data-view="settimana">${cap0 ? `<b>${h1(Math.max(0, cap0 - planned))}</b> libere` : '<b>weekend</b>'}</button>
     </div>
   </div>
-  <div class="grid g2">
-    <div class="card"><h3>Prossimi 7 giorni<span class="grow"></span><small>ore stimate su ore disponibili</small></h3>${agenda(days, b.overdue.length)}</div>
-    <div class="card"><h3>Progetti in corso<span class="grow"></span><a href="#progetti" class="small muted">Tutti i progetti</a></h3>${projects(st, stats, activeP)}</div>
+  ${band(uf)}
+  <div class="dgrid">
+    <section class="dcard" aria-label="Da fare oggi">
+      <div class="dh"><h3>Da fare oggi</h3>${b.overdue.length ? `<span class="cnt late">${b.overdue.length} ${b.overdue.length === 1 ? 'scaduta' : 'scadute'}</span>` : `<small>${n ? hrs(planned) + ' stimate' : ''}</small>`}</div>
+      ${todo(sa, list, remEst)}
+      <form class="dqa" data-qadd><label>${ui.icon('plus')}<input name="t" aria-label="Nuova attività" placeholder="Scrivi e premi invio: domani 15:30 sopralluogo !alta #progetto" autocomplete="off"></label></form>
+    </section>
+    <section class="dcard" aria-label="Da decidere">
+      <div class="dh"><h3>Da decidere</h3><span class="cnt">${dec.length}</span></div>
+      ${decide(dec)}
+    </section>
   </div>
-  <div class="grid g2">
-    <div class="card"><h3>Attività completate<span class="grow"></span><small>ultime 8 settimane</small></h3><div data-chart="done"></div></div>
-    <div class="card"><h3>Tempo per area<span class="grow"></span><small>${esc(pLabel)}</small><button class="btn sm ghost" data-targets data-tip="Modifica le percentuali obiettivo">Obiettivi</button></h3>${Ch.areaSplit(ts.byArea, (m) => U.fmtNum(m / 60) + ' h', st.settings.split)}</div>
-  </div></div>`;
-
-  // ritmo: attività completate per settimana
-  const weeks = [];
-  for (let i = 7; i >= 0; i--) weeks.push(U.addDays(wFrom, -7 * i));
-  const doneW = weeks.map((w) => all.filter((x) => x.status === 'fatto' && x.done >= w && x.done <= U.addDays(w, 6)).length);
-  const chartEl = root.querySelector('[data-chart=done]');
-  if (doneW.some(Boolean))
-    Ch.columns(chartEl, {
-      keys: weeks,
-      labels: weeks.map((w, i) => (i === weeks.length - 1 ? 'questa' : U.parse(w).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }))),
-      series: [{ name: 'Attività completate', color: Ch.C.s1, values: doneW }],
-      height: 190,
-      fmt: (v) => U.fmtNum(Math.round(v)),
-      axisFmt: (v) => U.fmtNum(Math.round(v)),
-      max: Math.max(4, Math.ceil(Math.max(...doneW) / 4) * 4),
-    });
-  else chartEl.innerHTML = '<div class="empty small"><b>Ancora nessuna attività completata</b>Spunta le attività fatte: qui vedrai il tuo ritmo settimana per settimana.</div>';
+  ${agendaToday(st, sa, t, area)}
+  <div class="dgrid">
+    <section class="dcard pad" aria-label="Carico della settimana">
+      <div class="dh" style="padding:0 0 14px"><h3>Carico della settimana</h3><small>ore stimate da fare, per fronte</small></div>
+      ${weekChart(st, days, remEst, b.overdue)}
+    </section>
+    <section class="dcard pad" aria-label="Dove va il tempo">
+      <div class="dh" style="padding:0 0 14px"><h3>Dove va il tempo</h3><small>ore registrate · ${esc(ctx.periodName.toLowerCase())}</small></div>
+      ${timeSplit(st, ctx)}
+    </section>
+  </div>
+  <div class="fronts">${(area === 'all' ? U.AREA_IDS : [area]).map((a) => front(st, stats, a, days, b.overdue, remEst, area)).join('')}${arriving(st, uf, area)}</div>
+  </div>`;
 
   const goView = (v, ref) => {
     showView(v, ref);
     location.hash = '#attivita';
   };
-  root.querySelectorAll('[data-go]').forEach((el) => el.dataset.go && el.addEventListener('click', () => (location.hash = el.dataset.go)));
   root.querySelectorAll('[data-view]').forEach((el) =>
     el.addEventListener('click', (e) => {
       e.preventDefault();
@@ -184,17 +168,28 @@ export function render(root, ctx) {
     })
   );
   root.querySelectorAll('[data-agday]').forEach((el) => el.addEventListener('click', () => goView(el.dataset.agday === t ? 'oggi' : 'settimana', el.dataset.agday)));
-  root.querySelectorAll('[data-att]').forEach((el) =>
+  root.querySelectorAll('[data-dec]').forEach((el) =>
     el.addEventListener('click', () => {
-      const a = att[Number(el.dataset.att)];
-      if (a.scroll) document.getElementById(a.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      else if (a.open) openProject(a.open, a.tab || 'panoramica');
+      const [k, i] = el.dataset.dec.split(':');
+      if (k === 'pri') return ufItem(uf.pri[Number(i)], ctx);
+      const a = att[Number(i)];
+      if (!a) return;
+      if (a.open) openProject(a.open, a.tab || 'panoramica');
       else if (a.opp) ctx.openOpp(a.opp);
       else if (a.view) goView(a.view, a.ref);
-      else location.hash = a.go;
+      else if (a.go) location.hash = a.go;
     })
   );
+  root.querySelector('[data-decmore]')?.addEventListener('click', () => {
+    expandDec = !expandDec;
+    ctx.rerender();
+  });
   root.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => openProject(el.dataset.open, 'panoramica')));
+  root.querySelectorAll('[data-oppo]').forEach((el) => el.addEventListener('click', () => ctx.openOpp(el.dataset.oppo)));
+  root.querySelectorAll('[data-contact]').forEach((el) => el.addEventListener('click', () => ctx.openContact(el.dataset.contact)));
+  root.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => ufItem(uf.due[Number(el.dataset.arr)], ctx)));
+  root.querySelectorAll('[data-focus]').forEach((el) => el.addEventListener('click', () => ctx.setArea?.(area === el.dataset.focus ? 'all' : el.dataset.focus)));
+  root.querySelectorAll('[data-gcal]').forEach((el) => el.addEventListener('click', () => el.dataset.gcal && window.open(el.dataset.gcal, '_blank', 'noopener')));
   const qa = root.querySelector('[data-qadd]');
   qa.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -205,135 +200,381 @@ export function render(root, ctx) {
       setTimeout(() => root.querySelector('[data-qadd] input')?.focus(), 30);
     }
   });
-  bindUfficio(root, ctx, uf);
+  bindBand(root, ctx, uf);
   bindTasks(root);
+  root.querySelectorAll('.tn[data-task]').forEach((el) => el.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), F.openTask(el.dataset.task))));
   root.querySelectorAll('[data-targets]').forEach((el) => el.addEventListener('click', () => F.openTargets()));
   G.ensureRange(t, t);
 }
 
-function desk(st) {
+function longDate(d) {
+  const s = U.parse(d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+const areaOf = (st, x) => calc.taskArea(st, x);
+
+// Da fare oggi: scadute e di oggi in una tabella compatta
+function todo(st, list, remEst) {
   const t = today();
-  const tt = calc.taskTime(st);
-  const open = Object.values(st.tasks).filter((x) => x.status !== 'fatto');
-  const list = [...open.filter((x) => x.due && x.due < t).sort((a, b) => a.due.localeCompare(b.due)), ...open.filter((x) => x.due === t).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))];
-  const g = G.eventsFor(t, t);
-  const doneN = Object.values(st.tasks).filter((x) => x.status === 'fatto' && x.done === t).length;
-  if (!list.length && !g.length)
-    return `<div class="empty small"><b>Niente in scadenza oggi</b>${doneN ? `${doneN} attività già fatte. ` : ''}Le prossime sono in <a href="#attivita">Attività</a>.</div>`;
-  return `<div class="tasks">${g
-    .map((e) => `<a class="task" href="${esc(U.safeUrl(e.link) || '#')}" target="_blank" rel="noopener" style="text-decoration:none"><span style="display:grid;place-items:center">${ui.icon('calendar', 'faint')}</span><div class="tt"><span>${esc(e.title)}</span><span class="meta"><span>${e.allDay ? 'tutto il giorno' : esc(e.time)}</span><span class="pill netto">GOOGLE</span></span></div><span></span></a>`)
-    .join('')}${list
-    .slice(0, 9)
+  if (!list.length) {
+    const doneN = Object.values(st.tasks).filter((x) => x.status === 'fatto' && x.done === t).length;
+    return `<div class="dempty"><b>Niente in scadenza oggi</b>${doneN ? `${doneN} ${doneN === 1 ? 'attività già fatta' : 'attività già fatte'}. ` : ''}Le prossime sono in <a href="#attivita">Attività</a>.</div>`;
+  }
+  const MAX = 8;
+  return `<div class="dthead"><span></span><span>Attività</span><span>Fronte</span><span>Quando</span><span>Stima</span><span></span></div>${list
+    .slice(0, MAX)
     .map((x) => {
       const p = st.projects[x.project];
       const late = x.due < t;
-      const cli = x.client && U.norm(x.client) !== U.norm(p?.client || '') ? x.client : '';
-      return `<div class="task"><button class="tick" data-tick="${x.id}" aria-label="Completa: ${esc(x.title)}"></button><div class="tt" data-task="${x.id}"><span>${x.prio === 'alta' ? '<i class="prio alta"></i> ' : ''}${esc(x.title)}</span><span class="meta">${p ? `<span class="atag"><i class="dot ${p.area}"></i>${esc(p.name)}</span>` : x.area ? ui.areaTag(x.area) : ''}${cli ? `<span>${esc(cli)}</span>` : ''}${late ? `<span class="late-t">scaduta ${esc(U.relDay(x.due))}</span>` : x.time ? `<span>${esc(x.time)}</span>` : ''}${tt[x.id] ? `<span>${fmtMin(tt[x.id])}</span>` : ''}</span></div><div class="side-m"><button class="btn sm icon ghost" data-play="${x.id}" aria-label="Avvia timer">${ui.icon('play')}</button></div></div>`;
+      const a = areaOf(st, x);
+      const est = remEst(x);
+      return `<div class="drow"><button class="tick" data-tick="${x.id}" aria-label="Completa: ${esc(x.title)}"></button>
+        <span class="tn" data-task="${x.id}" role="button" tabindex="0">${x.prio === 'alta' ? '<i class="prio alta" title="Priorità alta"></i> ' : ''}${esc(x.title)}${p ? `<small>${esc(p.name)}</small>` : ''}</span>
+        <span class="fpc">${fpill(a)}</span>
+        <span class="wh ${late ? 'late-t' : ''}">${late ? esc(U.relDay(x.due)) : x.time ? esc(x.time) : 'oggi'}</span>
+        <span class="es">${est ? hrs(est) : '—'}</span>
+        <button class="btn sm icon ghost" data-play="${x.id}" aria-label="Avvia il timer: ${esc(x.title)}" data-tip="Avvia il timer">${ui.icon('play')}</button></div>`;
     })
-    .join('')}</div>${list.length > 9 ? `<div class="small faint" style="margin:6px">e altre ${list.length - 9}</div>` : ''}`;
+    .join('')}${list.length > MAX ? `<a class="dmore" href="#attivita" data-view="oggi">e altre ${list.length - MAX} · tutte le attività</a>` : ''}`;
 }
 
-// Agenda dei prossimi 7 giorni con il carico di ogni giorno
-function agenda(days, overdueN) {
-  return `<div class="agenda">${days
+// Da decidere: risultati e proposte di Guido, poi i punti di attenzione
+function decide(items) {
+  if (!items.length) return '<div class="dempty"><b>Niente da decidere</b>Guido non ha risultati in sospeso e scadenze e progetti sono sotto controllo.</div>';
+  const MAX = 5;
+  const shown = expandDec ? items : items.slice(0, MAX);
+  const btn = (x) => (x.inc ? 'Leggi' : x.go === '#proposte' ? 'Valuta' : x.act === 'connect' ? 'Collega' : x.act === 'sync' ? 'Aggiorna' : 'Apri');
+  return `${shown
+    .map(
+      (x) => `<div class="drow2"><span class="ic ${x.g ? 'g' : x.lvl === 'late' ? 'late' : x.lvl === 'warn' ? 'warn' : ''}">${x.g ? 'G' : ICON_TXT[x.lvl || '']}</span>
+        <span class="tx"><b>${esc(x.title)}</b>${x.sub ? `<small title="${esc(x.sub)}">${esc(x.sub)}</small>` : ''}</span>
+        <button class="btn sm ${x.g && x.inc ? 'primary' : ''}" data-dec="${x.k}">${btn(x)}</button></div>`
+    )
+    .join('')}${items.length > MAX ? `<button class="dmore" style="border:0;background:none;cursor:pointer;width:100%;text-align:left" data-decmore>${expandDec ? 'Mostra meno' : `Mostra tutte (${items.length})`}</button>` : ''}`;
+}
+
+// Agenda di oggi: Google Calendar e attività con orario su una linea del tempo
+function agendaToday(st, sa, t, area) {
+  const toM = (hm) => {
+    const [h, m] = String(hm || '').split(':').map(Number);
+    return Number.isFinite(h) ? h * 60 + (m || 0) : null;
+  };
+  const items = [];
+  const allDay = [];
+  for (const e of G.eventsFor(t, t)) {
+    if (e.allDay || !e.time) {
+      allDay.push(e);
+      continue;
+    }
+    const s0 = toM(e.time);
+    const e0 = toM(e.endTime);
+    items.push({ s: s0, e: e0 && e0 > s0 ? e0 : s0 + 60, title: e.title, cls: 'gcal', link: U.safeUrl(e.link) || '', tip: `${e.title}\n${e.time}${e.endTime ? '–' + e.endTime : ''} · Google Calendar` });
+  }
+  for (const x of Object.values(sa.tasks)) {
+    if (x.status === 'fatto' || x.due !== t || !x.time) continue;
+    const s0 = toM(x.time);
+    if (s0 === null) continue;
+    const a = areaOf(st, x);
+    items.push({ s: s0, e: s0 + (Number(x.est) || 60), title: x.title, cls: a, area: a, task: x.id, tip: `${x.title}\n${x.time} · ${a ? U.AREAS[a]?.short : 'senza fronte'}${x.est ? ' · ' + hrs(x.est) : ''}` });
+  }
+  const now = new Date();
+  const nowM = now.getHours() * 60 + now.getMinutes();
+  const lo = Math.min(8, ...items.map((i) => Math.floor(i.s / 60)));
+  const hi = Math.max(20, ...items.map((i) => Math.ceil(i.e / 60)));
+  const span = (hi - lo) * 60;
+  items.sort((a, c) => a.s - c.s);
+  const lanes = [];
+  for (const it of items) {
+    let l = lanes.findIndex((end) => end <= it.s);
+    if (l < 0) l = lanes.push(0) - 1;
+    lanes[l] = it.e;
+    it.lane = l;
+  }
+  const nL = Math.max(1, Math.min(lanes.length, 3));
+  const pct = (m) => (((m - lo * 60) / span) * 100).toFixed(3);
+  const hours = [];
+  for (let h = lo; h < hi; h++) hours.push(h);
+  const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const gconn = G.configured() ? G.connected() : null;
+  const empty = !items.length;
+  return `<section class="dcard pad" aria-label="Agenda di oggi">
+    <div class="dh" style="padding:0 0 12px"><h3>Agenda di oggi</h3><small>${empty ? (gconn === false ? '<button class="btn sm" data-gconnect>Collega Google Calendar</button>' : 'nessun impegno con orario') : `${items.length} ${items.length === 1 ? 'impegno' : 'impegni'} · Google Calendar e attività con orario`}</small></div>
+    ${allDay.length ? `<div class="agday">${allDay.map((e) => `<span class="pill">${esc(e.title)}</span>`).join('')}</div>` : ''}
+    <div class="agl2" role="img" aria-label="Linea del tempo dalle ${lo} alle ${hi}${items.length ? ': ' + esc(items.map((i) => fmt(i.s) + ' ' + i.title).join(', ')) : ''}">
+      <div class="hrs" style="grid-template-columns:repeat(${hours.length},minmax(0,1fr))">${hours.map((h) => `<span>${h}</span>`).join('')}</div>
+      <div class="trk" style="grid-template-columns:repeat(${hours.length},minmax(0,1fr))">${hours.map(() => '<span></span>').join('')}</div>
+      ${items
+        .map((it) => {
+          const top = 28 + (it.lane % nL) * (66 / nL);
+          const h = 66 / nL - 4;
+          const style = `left:calc(${pct(it.s)}% + 2px);width:calc(${(((it.e - it.s) / span) * 100).toFixed(3)}% - 4px);top:${top}px;bottom:auto;height:${h}px;${it.area ? `background:var(--${it.area});color:var(--${it.area}-on,#141414)` : ''}`;
+          const attrs = it.task ? `data-task="${it.task}"` : `data-gcal="${esc(it.link)}"`;
+          return `<button class="blk ${esc(it.cls || '')} ${it.e <= nowM ? 'past' : ''}" style="${style}" ${attrs} data-tip="${esc(it.tip)}" aria-label="${esc(fmt(it.s) + ' ' + it.title)}"><div>${fmt(it.s)}–${fmt(it.e)}</div><div><b>${esc(it.title)}</b></div></button>`;
+        })
+        .join('')}
+      ${nowM >= lo * 60 && nowM <= hi * 60 ? `<span class="now" style="left:${pct(nowM)}%"></span><span class="nowl" style="left:calc(${pct(nowM)}% - 4px)">ora ${fmt(nowM)}</span>` : ''}
+    </div>
+    <div class="aglist">${
+      empty
+        ? '<div class="small muted" style="padding:4px 0">Nessun impegno con orario oggi.</div>'
+        : (() => {
+            let nowDone = false;
+            return items
+              .map((it) => {
+                const mark = !nowDone && it.s > nowM ? ((nowDone = true), `<div class="nowr">ora ${fmt(nowM)}</div>`) : '';
+                const attrs = it.task ? `data-task="${it.task}"` : `data-gcal="${esc(it.link)}"`;
+                return `${mark}<button class="ai ${it.e <= nowM ? 'past' : ''}" ${attrs}><span class="tm">${fmt(it.s)}–${fmt(it.e)}</span><b>${it.area ? shape(it.area) : '<span class="pill" style="height:18px;font-size:10.5px">GOOGLE</span>'}<span>${esc(it.title)}</span></b></button>`;
+              })
+              .join('');
+          })()
+    }</div></section>`;
+}
+
+// Carico della settimana: barre impilate per fronte contro le ore disponibili
+function weekChart(st, days, remEst, overdue) {
+  const ids = [...U.AREA_IDS];
+  const per = days.map((d) => {
+    const by = {};
+    for (const x of d.tasks) {
+      const a = areaOf(st, x) || '';
+      by[a] = (by[a] || 0) + remEst(x);
+    }
+    return by;
+  });
+  const maxMin = Math.max(8 * 60, ...days.map((d) => Math.max(d.cap, d.min)));
+  const top = Math.ceil(maxMin / 120) * 120;
+  const px = 120 / top;
+  const totA = {};
+  per.forEach((by) => Object.entries(by).forEach(([a, m]) => (totA[a] = (totA[a] || 0) + m)));
+  const noEst = U.sum(days, (d) => d.noEst);
+  const cols = days
     .map((d, i) => {
-      const n = d.tasks.length;
-      const pct = d.cap ? Math.min(100, (d.min / d.cap) * 100) : d.min ? 100 : 0;
-      const names = d.tasks.slice(0, 2).map((x) => esc(x.title)).join(' · ') + (n > 2 ? ` · +${n - 2}` : '');
-      const extra = i === 0 && overdueN ? `<span class="late-t"> + ${overdueN} scadute</span>` : '';
-      const loadTxt = d.cap ? `${hrs(d.min)} / ${hrs(d.cap)}` : d.min ? `${hrs(d.min)} nel weekend` : 'weekend';
-      return `<button class="agrow ${d.over ? 'over' : ''} ${d.cap ? '' : 'wkend'}" data-agday="${d.date}" aria-label="${esc(dayName(d.date))}: ${n} attività, ${esc(loadTxt)}">
-        <span class="agd"><b>${esc(dayName(d.date))}</b><small>${esc(dayShort(d.date))}</small></span>
-        <span class="agb"><span class="agn">${n ? `${n} ${n === 1 ? 'attività' : 'attività'}` : '<span class="faint">libero</span>'}${d.noEst ? `<span class="faint"> · ${d.noEst} senza stima</span>` : ''}${extra}</span>${n ? `<span class="agl">${names}</span>` : ''}</span>
-        <span class="agload"><span class="prog"><i style="width:${pct.toFixed(0)}%;background:var(${d.over ? '--danger' : '--ink2'})"></i></span><small class="${d.over ? 'late-t' : ''}">${esc(loadTxt)}</small></span>
-      </button>`;
+      const by = per[i];
+      const order = [...ids, ''].filter((a) => by[a] > 0);
+      const segs = order
+        .slice()
+        .reverse()
+        .map((a, j) => {
+          const hgt = Math.max(3, by[a] * px);
+          const bg = a ? `var(--${a})` : 'var(--line2)';
+          return `<span class="seg2 ${j === 0 ? 'tp' : ''}" style="height:${hgt.toFixed(1)}px;background:${bg};${j ? 'border-top:2px solid var(--panel)' : ''}"></span>`;
+        })
+        .join('');
+      const tip = `${dayName(d.date)} ${dayShort(d.date)}\n${order.length ? order.map((a) => `${a ? U.AREAS[a].short : 'Senza fronte'}: ${hrs(by[a])}`).join('\n') : 'niente in programma'}${d.cap ? `\nDisponibili ${hrs(d.cap)}` : '\nWeekend'}${d.noEst ? `\n${d.noEst} senza stima` : ''}`;
+      return `<button class="col2" data-agday="${d.date}" data-tip="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ', '))}" style="border:0;background:none;font:inherit">${d.cap ? `<span class="cap" style="bottom:${(d.cap * px).toFixed(1)}px"></span>` : ''}${segs || `<span class="nz">${d.cap ? '–' : 'weekend'}</span>`}</button>`;
     })
-    .join('')}</div>`;
+    .join('');
+  const labels = days.map((d, i) => `<span class="${d.over ? 'late-t' : ''}">${i === 0 ? '<b>oggi</b>' : esc(U.parse(d.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }))}<br><b>${d.min ? hrs(d.min) : '0'}</b></span>`).join('');
+  const odMin = U.sum(overdue, remEst);
+  return `<div class="wkc"><div class="ya"><span style="bottom:-6px">0</span><span style="bottom:${60 - 6}px">${U.fmtNum(top / 120)} h</span><span style="bottom:${120 - 6}px">${U.fmtNum(top / 60)} h</span></div>
+    <div class="pl"><span class="gl" style="bottom:60px"></span><span class="bl"></span><div class="cols" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${cols}</div></div></div>
+    <div class="wkc" style="margin-top:8px"><span></span><div class="wkl" style="grid-template-columns:repeat(${days.length},minmax(0,1fr));margin:0">${labels}</div></div>
+    <div class="lgd">${[...ids, '']
+      .filter((a) => totA[a])
+      .map((a) => `<span>${a ? shape(a) : '<i style="width:10px;height:10px;border-radius:2px;background:var(--line2)"></i>'}<b>${a ? esc(U.AREAS[a].short) : 'Senza fronte'}</b> ${hrs(totA[a])}</span>`)
+      .join('')}<span><i class="dash2"></i>ore disponibili</span>${noEst ? `<span>${noEst} senza stima</span>` : ''}${odMin ? `<span class="late-t">+ ${hrs(odMin)} scadute</span>` : ''}</div>`;
 }
 
-// Progetti in corso: prossima azione, avanzamento e consegna
-function projects(st, stats, list) {
-  if (!list.length) return '<div class="empty small"><b>Nessun progetto in corso</b>Crea un progetto o cambia lo stato di uno esistente in "In corso".</div>';
+// Dove va il tempo: ore registrate per fronte nel periodo dei filtri, con gli obiettivi
+function timeSplit(st, ctx) {
+  const ts = calc.timeStats(st, ctx.range, ctx.area);
+  const by = ts.byArea || {};
+  const ids = [...U.AREA_IDS, ''].filter((a) => by[a] > 0);
+  const tot = U.sum(ids, (a) => by[a]);
+  if (!tot) return '<div class="dempty" style="padding:6px 0"><b>Nessuna ora registrata nel periodo</b>Usa il timer o registra le ore: qui vedi come si dividono tra i fronti.</div>';
+  const tg = st.settings.split || null;
+  const pc = (a) => (by[a] / tot) * 100;
+  const color = (a) => (a ? `var(--${a})` : 'var(--line2)');
+  return `<div class="split2" role="img" aria-label="${esc(ids.map((a) => `${a ? U.AREAS[a].short : 'Senza fronte'} ${Math.round(pc(a))} per cento`).join(', '))}">${ids.map((a) => `<span style="flex:${by[a]};background:${color(a)}" data-tip="${esc(`${a ? U.AREAS[a].short : 'Senza fronte'}\n${hrs(by[a])} · ${Math.round(pc(a))}%`)}"></span>`).join('')}</div>
+    <div class="split2l">${ids.map((a) => `<span style="flex:${by[a]}">${pc(a) >= 8 ? Math.round(pc(a)) + '%' : ''}</span>`).join('')}</div>
+    <div class="stbl"><div class="sr h"><span>Fronte</span><span>Ore</span><span>Quota</span><span>${tg ? 'Obiettivo' : ''}</span></div>
+    ${ids
+      .map((a) => {
+        const g = tg && a ? Number(tg[a]) : null;
+        const diff = g !== null && Number.isFinite(g) ? Math.round(pc(a) - g) : null;
+        return `<div class="sr"><span class="nm">${a ? shape(a) : '<i style="width:10px;height:10px;border-radius:2px;background:var(--line2)"></i>'}${a ? esc(U.AREAS[a].short) : 'Senza fronte'}</span><span>${hrs(by[a])}</span><span>${Math.round(pc(a))}%</span><span>${diff === null ? '' : `${g}% <small class="${Math.abs(diff) > 10 ? 'warn-t' : 'faint'}">${diff > 0 ? '+' : ''}${diff}</small>`}</span></div>`;
+      })
+      .join('')}</div>
+    <div style="margin-top:10px"><button class="btn sm" data-targets>${tg ? 'Modifica gli obiettivi' : 'Imposta gli obiettivi per fronte'}</button></div>`;
+}
+
+// Un fronte: ore in programma, progetti in corso con la prossima azione
+function front(st, stats, a, days, overdue, remEst, curArea) {
   const t = today();
-  const rows = [...list].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.name.localeCompare(b.name, 'it'));
+  const A = U.AREAS[a];
+  if (!A) return '';
+  const act = Object.values(st.projects).filter((p) => p.area === a && ['in_corso', 'in_attesa'].includes(p.status));
+  const late = act.filter((p) => stats[p.id]?.overdue).length;
+  const weekMin = U.sum(days, (d) => U.sum(d.tasks.filter((x) => areaOf(st, x) === a), remEst)) + U.sum(overdue.filter((x) => areaOf(st, x) === a), remEst);
   const openT = Object.values(st.tasks)
     .filter((x) => x.status !== 'fatto' && x.project)
-    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-  return `<div class="plist">${rows
-    .slice(0, 8)
-    .map((p) => {
-      const s = stats[p.id] || {};
-      const nt = openT.find((x) => x.project === p.id);
-      const next = nt ? `${esc(nt.title)}${nt.due ? ` <span class="${nt.due < t ? 'late-t' : 'faint'}">· ${esc(U.relDay(nt.due))}</span>` : ''}` : p.nextAction ? esc(p.nextAction) : '<span class="warn-t">Nessuna prossima azione</span>';
-      const prog = Math.max(0, Math.min(100, Number(p.progress) || 0));
-      return `<button class="prow" data-open="${p.id}">
-        <span class="pn"><i class="dot ${p.area}"></i><b>${esc(p.name)}</b>${p.client ? `<small>${esc(p.client)}</small>` : ''}</span>
-        <span class="pd ${s.overdue ? 'late-t' : 'faint'}" title="${p.due ? (s.overdue ? 'Consegna passata: ' : 'Consegna ') + esc(U.fmtDate(p.due)) : ''}">${p.due ? (s.overdue ? '⚠ ' : '') + esc(U.fmtDateShort(p.due)) : 'senza consegna'}</span>
-        <span class="pa">${next}</span>
-        <span class="pp"><span class="prog"><i style="width:${prog}%;background:var(--${p.area || 'ink2'})"></i></span><small>${prog}%</small></span>
-      </button>`;
-    })
-    .join('')}</div>${rows.length > 8 ? `<div class="small faint" style="margin:6px 4px 0">e altri ${rows.length - 8} in corso</div>` : ''}`;
+    .sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999'));
+  const rows = act.sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999') || x.name.localeCompare(y.name, 'it'));
+  const nextDue = rows.find((p) => p.due && p.due >= t)?.due;
+  const sub = late ? `${late} in ritardo` : nextDue ? `prossima consegna ${U.fmtDateShort(nextDue)}` : `${act.length ? 'nessuna consegna fissata' : 'nessun progetto in corso'}`;
+  const opps = Object.values(st.opps).filter((o) => o.area === a && U.OPP_OPEN.includes(o.stage)).length;
+  const MAX = 3;
+  const focusTip = curArea === a ? 'Torna a tutti i fronti' : `Mostra solo ${A.short}`;
+  return `<section class="front ${a}" aria-label="${esc(A.short)}">
+    <button class="fh" data-focus="${a}" style="background:var(--${a});color:var(--${a}-on,#141414)" data-tip="${esc(focusTip)}" aria-label="${esc(A.short)}: ${esc(focusTip)}">
+      <span class="fl"><span>${esc(A.name)}</span><span>${act.length} ${act.length === 1 ? 'progetto' : 'progetti'}</span></span>
+      <span class="fv">${weekMin ? hrs(weekMin) : '0 h'}</span>
+      <span class="fs">in programma in 7 giorni · ${esc(sub)}${opps ? ` · ${opps} opportunità` : ''}</span>
+    </button>
+    ${
+      rows.length
+        ? rows
+            .slice(0, MAX)
+            .map((p) => {
+              const nt = openT.find((x) => x.project === p.id);
+              const next = nt ? nt.title : p.nextAction || 'nessuna prossima azione';
+              const d = nt?.due || p.due || '';
+              const lateP = (nt?.due && nt.due < t) || stats[p.id]?.overdue;
+              return `<button class="pr" data-open="${p.id}"><b>${esc(p.name)}</b><span><span class="${!nt && !p.nextAction ? 'warn-t' : ''}">→ ${esc(next)}</span><span class="${lateP ? 'late-t' : ''}">${d ? esc(U.relDay(d)) : ''}</span></span></button>`;
+            })
+            .join('')
+        : '<div class="fe">Nessun progetto in corso.</div>'
+    }
+    <a class="ff" href="#progetti">${rows.length > MAX ? `+ ${rows.length - MAX} ${rows.length - MAX === 1 ? 'progetto' : 'progetti'} · ` : ''}tutti i progetti</a>
+  </section>`;
 }
 
-// ---------- Guido · ATLAS: priorità, in corso, scadenze, errori ----------
-const UF_COLS = [
-  ['pri', 'Priorità', 'Nessuna decisione in sospeso'],
-  ['run', 'In corso', 'Nessun incarico o monitoraggio attivo'],
-  ['due', 'Scadenze', 'Niente in scadenza nei prossimi 14 giorni'],
-  ['err', 'Errori e segnali', 'Nessun problema'],
-];
-const UF_MAX = 5;
+// In arrivo: scadenze dei prossimi 14 giorni da Guido, progetti, opportunità e follow-up
+function arriving(st, uf, area) {
+  const t = today();
+  const hz = U.addDays(t, 14);
+  const inA = (a) => area === 'all' || a === area;
+  const items = [];
+  uf.due.forEach((x, i) => items.push({ date: x.date, title: x.title, meta: x.sub, area: x.opp ? st.opps[x.opp]?.area : '', attr: `data-arr="${i}"`, late: x.date < t }));
+  const seenOpp = new Set(uf.due.filter((x) => x.opp).map((x) => x.opp));
+  for (const o of Object.values(st.opps)) if (U.OPP_OPEN.includes(o.stage) && o.due && o.due <= hz && !seenOpp.has(o.id) && inA(o.area)) items.push({ date: o.due, title: o.name, meta: `scadenza · ${U.OPP_STAGES.find((s) => s.id === o.stage)?.short || ''}`, area: o.area, attr: `data-oppo="${o.id}"`, late: o.due < t });
+  for (const p of Object.values(st.projects)) if (p.due && p.due >= t && p.due <= hz && ['in_corso', 'in_attesa', 'da_avviare'].includes(p.status) && inA(p.area)) items.push({ date: p.due, title: p.name, meta: 'consegna del progetto', area: p.area, attr: `data-open="${p.id}"` });
+  for (const c of Object.values(st.contacts)) if (c.nextFollow && c.nextFollow <= hz) items.push({ date: c.nextFollow, title: c.name, meta: 'follow-up', area: '', attr: `data-contact="${c.id}"`, late: c.nextFollow < t });
+  items.sort((a, b) => a.date.localeCompare(b.date));
+  const MAX = 6;
+  return `<section class="dcard pad arr" aria-label="In arrivo">
+    <div class="dh" style="padding:0 0 6px"><h3>In arrivo</h3><small>14 giorni</small></div>
+    ${
+      items.length
+        ? items
+            .slice(0, MAX)
+            .map((x) => {
+              const dd = U.parse(x.date);
+              return `<button class="ar" ${x.attr}><span class="ad ${x.late ? 'late-t' : ''}">${x.late ? '!' : dd.getDate()}<small>${x.late ? 'scaduta' : esc(dd.toLocaleDateString('it-IT', { month: 'short' }))}</small></span><span style="min-width:0"><b>${esc(x.title)}</b><span class="am">${x.area ? shape(x.area, 9) : ''}<span>${x.area ? esc(U.AREAS[x.area]?.short || '') + ' · ' : ''}${esc(x.meta || '')}</span></span></span></button>`;
+            })
+            .join('') + (items.length > MAX ? `<div class="small faint" style="padding-top:6px">e altre ${items.length - MAX}</div>` : '')
+        : '<div class="dempty" style="padding:6px 0">Niente in scadenza nei prossimi 14 giorni.</div>'
+    }
+  </section>`;
+}
+
+// ---------- Guido · ATLAS: la fascia blu in alto ----------
 const lvlColor = (l) => (l === 'late' ? 'danger' : l === 'warn' ? 'warn' : l === 'ok' ? 'ok' : 'ink3');
 function ufWhen(stamp) {
   if (!stamp) return '';
   const d = stamp.slice(0, 10);
   return `${U.relDay(d)}${stamp.length > 10 ? ' alle ' + stamp.slice(11, 16) : ''}`;
 }
-function ufficio(uf) {
-  const status = uf.linked
-    ? `${uf.lastSync ? 'registro letto ' + esc(ufWhen(R.stampNow(new Date(uf.lastSync)))) : 'registro collegato'}${uf.lastRun ? ` · ultima esecuzione di Guido ${esc(ufWhen(uf.lastRun.startedAt))}` : ''}`
-    : 'registro non collegato';
-  const actions = uf.linked
+function band(uf) {
+  const r = uf.lastRun;
+  const status = !uf.linked
+    ? 'registro di ATLAS non collegato'
+    : r
+      ? `giro ${esc(ufWhen(r.startedAt))}${r.next ? ' · prossimo ' + esc(ufWhen(r.next)) : ''}`
+      : uf.lastSync
+        ? 'registro letto ' + esc(ufWhen(R.stampNow(new Date(uf.lastSync))))
+        : 'registro collegato';
+  const res = uf.pri.find((x) => x.inc);
+  const pend = uf.pri.find((x) => x.go === '#proposte');
+  const main = res
+    ? `<button class="gres" data-ufb="pri:${uf.pri.indexOf(res)}"><i>RISULTATO PRONTO</i><span>${esc(res.sub.split(' · ')[0])}</span><span aria-hidden="true">→</span></button>`
+    : pend
+      ? `<button class="gres" data-ufb="pri:${uf.pri.indexOf(pend)}"><i>DA VALUTARE</i><span>${esc(pend.title)}</span><span aria-hidden="true">→</span></button>`
+      : '';
+  const late = uf.err.filter((e) => e.lvl === 'late').length;
+  const sig = uf.err.length
+    ? `<button class="gsig" data-ufl="err"><b>${uf.err.length} ${uf.err.length === 1 ? 'segnale' : 'segnali'}</b> · ${esc(uf.err[0].title)}</button>`
+    : `<button class="gsig ok" data-ufl="err">Nessun problema</button>`;
+  const action = uf.linked
     ? uf.connected
-      ? `<button class="btn sm ghost" data-uf-act="sync" ${R.isBusy() ? 'disabled' : ''}>${ui.icon('refresh')}${R.isBusy() ? 'Leggo…' : 'Aggiorna'}</button>`
-      : `<button class="btn sm primary" data-uf-act="connect">Collega Google</button>`
-    : `<button class="btn sm" data-uf-act="settings">Collega il registro</button>`;
-  const col = ([k, title, empty]) => {
-    const items = uf[k];
-    return `<div class="uf-col" data-ufcol="${k}"><div class="uf-h"><span>${title}</span><b class="${k === 'err' && items.some((x) => x.lvl === 'late') ? 'late-t' : ''}">${items.length}</b></div>${
-      items.length
-        ? `<div class="uf-list">${items
-            .slice(0, UF_MAX)
-            .map(
-              (x, i) => `<button class="uf-item" data-uf="${k}:${i}"><span class="dot" style="background:var(--${lvlColor(x.lvl)})"></span><span class="uf-t"><span>${esc(x.title)}</span><span class="meta">${x.date ? `<span class="${x.lvl === 'late' ? 'late-t' : ''}">${esc(x.date < today() ? 'scaduta ' + U.relDay(x.date) : dayShort(x.date))}</span>` : ''}${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span></span>${x.tag ? `<span class="pill">${esc(x.tag)}</span>` : ''}</button>`
-            )
-            .join('')}</div>${items.length > UF_MAX ? `<div class="small faint" style="margin:4px 6px 0">e altri ${items.length - UF_MAX}</div>` : ''}`
-        : `<div class="small faint uf-empty">${empty}</div>`
-    }</div>`;
-  };
-  return `<div class="card uf" id="ufficio"><h3>${ui.icon('link')} Guido · ATLAS<small class="faint uf-st">${status}</small><span class="grow"></span>${actions}</h3>
-    <div class="uf-grid">${UF_COLS.map(col).join('')}</div></div>`;
+      ? `<button class="gact" data-uf-act="sync" ${R.isBusy() ? 'disabled' : ''} aria-label="${R.isBusy() ? 'Lettura del registro in corso' : 'Aggiorna: rileggi il registro'}" data-tip="${R.isBusy() ? 'Leggo il registro…' : 'Rileggi il registro adesso'}">${ui.icon('refresh')}</button>`
+      : `<button class="gact txt" data-uf-act="connect">Collega Google</button>`
+    : `<button class="gact txt" data-uf-act="settings">Collega il registro</button>`;
+  return `<section class="gband" id="ufficio" aria-label="Guido e ATLAS">
+    <span class="gid"><span class="gav" aria-hidden="true">G</span><span><b>Guido · ATLAS</b><small>${status}</small></span></span>
+    <span class="grow"></span>
+    ${main}
+    <button class="gnum" data-ufl="run" aria-label="${uf.run.length} in corso: apri l'elenco"><b>${uf.run.length}</b><span class="gm">in corso</span></button>
+    <button class="gnum" data-ufl="due" aria-label="${uf.due.length} scadenze di Guido: apri l'elenco"><b>${uf.due.length}</b><span class="gm">scadenze</span></button>
+    ${sig}${action}
+  </section>`;
 }
-function ufDetail(title, rows, body = '', extra = '') {
+const UF_LISTS = { run: ['In corso', 'Nessun incarico o monitoraggio attivo'], due: ['Scadenze di Guido e ATLAS', 'Niente in scadenza nei prossimi 14 giorni'], err: ['Errori e segnali', 'Nessun problema: Guido e il registro funzionano'], pri: ['Da decidere', 'Nessuna decisione in sospeso'] };
+function ufList(k, uf, ctx) {
+  const [title, empty] = UF_LISTS[k];
+  const items = uf[k];
   ui.modal({
     title,
-    body: `${rows.filter(([, v]) => v).map(([k, v]) => `<div class="small"><span class="faint">${esc(k)}:</span> ${esc(v)}</div>`).join('')}${body ? `<div class="inc-text" style="margin-top:8px">${esc(body)}</div>` : ''}${extra}`,
+    body: items.length
+      ? `<div class="uf-list">${items
+          .map(
+            (x, i) => `<button type="button" class="uf-item" data-ufm="${i}"><span class="dot" style="background:var(--${lvlColor(x.lvl)})"></span><span class="uf-t"><span>${esc(x.title)}</span><span class="meta">${x.date ? `<span class="${x.lvl === 'late' ? 'late-t' : ''}">${esc(x.date < today() ? 'scaduta ' + U.relDay(x.date) : dayShort(x.date))}</span>` : ''}${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span></span>${x.tag ? `<span class="pill">${esc(x.tag)}</span>` : ''}</button>`
+          )
+          .join('')}</div>`
+      : `<p class="muted" style="margin:4px 0">${esc(empty)}</p>`,
     ok: 'Chiudi',
     cancel: '',
     onOk: () => {},
+    onOpen: (m, close) =>
+      m.querySelectorAll('[data-ufm]').forEach((b) =>
+        b.addEventListener('click', () => {
+          close();
+          ufItem(items[Number(b.dataset.ufm)], ctx);
+        })
+      ),
   });
 }
-function bindUfficio(root, ctx, uf) {
+async function ufSync() {
+  try {
+    await R.sync({ why: 'dalla home' });
+  } catch (e) {
+    ui.toast(e.message);
+  }
+}
+async function ufItem(x, ctx) {
+  if (!x) return;
+  if (x.inc) return openInc(x.inc);
+  if (x.act === 'connect') {
+    try {
+      await R.connect();
+    } catch (e) {
+      return ui.toast(e.message);
+    }
+    return ufSync();
+  }
+  if (x.act === 'sync') return ufSync();
+  if (x.opp) return ctx.openOpp(x.opp);
+  if (x.run) {
+    const r = R.guido().runs.find((y) => y.key === x.run);
+    if (r)
+      return ufDetail(r.name, [
+        ['Modulo', R.MODULES[r.module]],
+        ['Esito', R.RUN_STATUS[r.status]],
+        ['Iniziata', ufWhen(r.startedAt)],
+        ['Finita', ufWhen(r.endedAt)],
+        ['Prossima', ufWhen(r.next)],
+        ['Filoni', r.streams.map((s) => `${s.name}${s.found !== null ? ' (' + s.found + ')' : ''}${s.status !== 'ok' ? ' – ' + R.RUN_STATUS[s.status].toLowerCase() : ''}`).join(', ')],
+        ['Errori', r.errors.join(' · ')],
+      ], r.summary);
+  }
+  if (x.go === '#impostazioni') return goRegistro();
+  if (x.go) return (location.hash = x.go);
+  if (x.url || x.detail)
+    return ufDetail(x.title, [['Dettaglio', x.sub]], x.detail, x.url ? `<p style="margin:10px 0 0"><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Apri la fonte</a></p>` : '');
+}
+function bindBand(root, ctx, uf) {
   const card = root.querySelector('#ufficio');
   if (!card) return;
-  const sync = async () => {
-    try {
-      await R.sync({ why: 'dalla home' });
-    } catch (e) {
-      ui.toast(e.message);
-    }
-  };
   card.querySelectorAll('[data-uf-act]').forEach((b) =>
     b.addEventListener('click', async () => {
       const a = b.dataset.ufAct;
@@ -345,44 +586,26 @@ function bindUfficio(root, ctx, uf) {
           return ui.toast(e.message);
         }
       }
-      await sync();
+      await ufSync();
     })
   );
-  card.querySelectorAll('[data-uf]').forEach((b) =>
-    b.addEventListener('click', async () => {
-      const [k, i] = b.dataset.uf.split(':');
-      const x = uf[k][Number(i)];
-      if (!x) return;
-      if (x.inc) return openInc(x.inc);
-      if (x.act === 'connect') {
-        try {
-          await R.connect();
-        } catch (e) {
-          return ui.toast(e.message);
-        }
-        return sync();
-      }
-      if (x.act === 'sync') return sync();
-      if (x.opp) return ctx.openOpp(x.opp);
-      if (x.run) {
-        const r = R.guido().runs.find((y) => y.key === x.run);
-        if (r)
-          return ufDetail(r.name, [
-            ['Modulo', R.MODULES[r.module]],
-            ['Esito', R.RUN_STATUS[r.status]],
-            ['Iniziata', ufWhen(r.startedAt)],
-            ['Finita', ufWhen(r.endedAt)],
-            ['Prossima', ufWhen(r.next)],
-            ['Filoni', r.streams.map((s) => `${s.name}${s.found !== null ? ' (' + s.found + ')' : ''}${s.status !== 'ok' ? ' – ' + R.RUN_STATUS[s.status].toLowerCase() : ''}`).join(', ')],
-            ['Errori', r.errors.join(' · ')],
-          ], r.summary);
-      }
-      if (x.go === '#impostazioni') return goRegistro();
-      if (x.go) return (location.hash = x.go);
-      if (x.url || x.detail)
-        return ufDetail(x.title, [['Dettaglio', x.sub]], x.detail, x.url ? `<p style="margin:10px 0 0"><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Apri la fonte</a></p>` : '');
+  card.querySelectorAll('[data-ufb]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const [k, i] = b.dataset.ufb.split(':');
+      ufItem(uf[k][Number(i)], ctx);
     })
   );
+  card.querySelectorAll('[data-ufl]').forEach((b) => b.addEventListener('click', () => ufList(b.dataset.ufl, uf, ctx)));
+}
+
+function ufDetail(title, rows, body = '', extra = '') {
+  ui.modal({
+    title,
+    body: `${rows.filter(([, v]) => v).map(([k, v]) => `<div class="small"><span class="faint">${esc(k)}:</span> ${esc(v)}</div>`).join('')}${body ? `<div class="inc-text" style="margin-top:8px">${esc(body)}</div>` : ''}${extra}`,
+    ok: 'Chiudi',
+    cancel: '',
+    onOk: () => {},
+  });
 }
 function goRegistro() {
   location.hash = '#impostazioni';

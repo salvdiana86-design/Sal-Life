@@ -144,6 +144,13 @@ export function render(root, ctx) {
     <ul class="small muted" style="margin:0;padding-left:18px;line-height:1.7"><li><b>Incassi</b>: le entrate, ognuna assegnabile a una commessa.</li><li><b>Spese generali</b>: tasse e Inarcassa, riconosciute in automatico.</li><li><b>Spese varie</b>: tutte le altre spese, raccolte in automatico senza doverle assegnare.</li></ul>
   </section>
 
+  <section class="card" id="aspetto"><h3>Aspetto</h3>
+    <p class="small muted" style="margin:0 0 10px">Chiaro, scuro o automatico (segue l'impostazione del telefono o del computer). La scelta vale su questo dispositivo; la cambi anche con la luna in alto.</p>
+    <div class="seg" role="group" aria-label="Tema">${[['', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']]
+      .map(([k, l]) => `<button type="button" data-theme-set="${k}" class="${(document.documentElement.dataset.theme || '') === k ? 'on' : ''}" aria-pressed="${(document.documentElement.dataset.theme || '') === k}">${l}</button>`)
+      .join('')}</div>
+  </section>
+
   <section class="card"><h3>${ui.icon('download')} Dati</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn" data-act="xlsx">${ui.icon('download')}Esporta tutto in Excel</button>${Object.entries(IO.TABLES)
       .map(([k, t]) => `<button class="btn" data-csvout="${k}">CSV ${esc(t.name)}</button>`)
@@ -168,6 +175,7 @@ function statusLine(s) {
 }
 
 function bind(root, ctx) {
+  root.querySelectorAll('[data-theme-set]').forEach((b) => b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('regia-theme', { detail: b.dataset.themeSet }))));
   const act = (name, fn) => root.querySelector(`[data-act=${name}]`)?.addEventListener('click', fn);
   const login = root.querySelector('[data-login]');
   login?.addEventListener('submit', async (e) => {

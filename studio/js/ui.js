@@ -23,6 +23,8 @@ const P = {
   collapse: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
@@ -43,6 +45,16 @@ const P = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
 };
+// ---------- Forme dei fronti (aiutano chi distingue male i colori) ----------
+export function shape(a, size = 10) {
+  const st = `width:${size}px;height:${size}px;color:var(--${a || 'ink3'})`;
+  if (a === 'needle') return `<svg class="fshape" style="${st}" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="currentColor"/></svg>`;
+  if (a === 'domotek') return `<svg class="fshape" style="${st};width:${size + 1}px" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 4L4 2V10H0Z M5 0L10 2V10H5Z" fill="currentColor"/></svg>`;
+  if (a === 'dianica') return `<svg class="fshape" style="${st}" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="1.5" fill="currentColor"/></svg>`;
+  return `<svg class="fshape" style="${st}" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0L10 5L5 10L0 5Z" fill="currentColor"/></svg>`;
+}
+export const fpill = (a) => (a && AREAS[a] ? `<span class="fp ${a}" style="background:var(--${a});color:var(--${a}-on,#141414)">${esc(AREAS[a].short)}</span>` : '<span class="fp">—</span>');
+
 export const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
 
 // ---------- Avvisi ----------
@@ -351,7 +363,7 @@ export function areaStyles() {
   const custom = AREA_IDS.filter((a) => AREAS[a].custom);
   const pal = (a) => U_AREA_COLORS.find((c) => c.id === AREAS[a].color) || U_AREA_COLORS[0];
   const css = custom.length
-    ? `:root{${custom.map((a) => `--${a}:${pal(a).light}`).join(';')}}@media (prefers-color-scheme:dark){:root{${custom.map((a) => `--${a}:${pal(a).dark}`).join(';')}}}${custom.map((a) => `.dot.${a}{background:var(--${a})}`).join('')}`
+    ? `:root{${custom.map((a) => `--${a}:${pal(a).light};--${a}-t:color-mix(in srgb,${pal(a).light} 16%,var(--panel));--${a}-k:${pal(a).light};--${a}-on:#FFFFFF`).join(';')}}:root[data-theme=dark]{${custom.map((a) => `--${a}:${pal(a).dark};--${a}-k:${pal(a).dark};--${a}-on:#141414`).join(';')}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${custom.map((a) => `--${a}:${pal(a).dark};--${a}-k:${pal(a).dark};--${a}-on:#141414`).join(';')}}}${custom.map((a) => `.dot.${a}{background:var(--${a})}`).join('')}`
     : '';
   let el = document.getElementById('area-css');
   if (!el) {

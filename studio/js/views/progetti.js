@@ -271,10 +271,12 @@ export function openProject(id, startTab) {
       const s = ctx.stats[id];
       const tasks = Object.values(ctx.st.tasks).filter((t) => t.project === id);
       const openN = tasks.filter((t) => t.status !== 'fatto').length;
+      el.classList.add('wide');
       el.innerHTML = `<div class="dh"><i class="dot ${p.area}"></i><input class="title-in" value="${esc(p.name)}" aria-label="Nome del progetto" data-name>
           <span class="saved" data-saved></span>
           <button class="btn icon ghost" data-act="more" aria-label="Altre azioni">${ui.icon('more')}</button>
           <button class="btn icon ghost" data-act="close" aria-label="Chiudi">${ui.icon('x')}</button></div>
+        ${hero(p, s, tasks, ctx)}
         <div class="tabs" role="tablist">${[
           ['panoramica', 'Panoramica'],
           ['attivita', `Attività${openN ? ` (${openN})` : ''}`],
@@ -340,6 +342,65 @@ export function setCtxGetter(f) {
   ctxGetter = f;
 }
 
+// Testata colorata del progetto: fronte, stato, prossimo passo, consegna, ore e avanzamento
+function hero(p, s, tasks, ctx) {
+  const t = today();
+  const A = U.AREAS[p.area];
+  const open = tasks.filter((x) => x.status !== 'fatto').sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '99').localeCompare(b.time || '99'));
+  const nt = open[0];
+  const next = nt ? `${nt.title}${nt.due ? ' · ' + U.relDay(nt.due) + (nt.time ? ' ' + nt.time : '') : ''}` : p.nextAction || 'Nessuna prossima azione';
+  const doneN = tasks.length - open.length;
+  const prog = Math.max(0, Math.min(100, Number(p.progress) || 0));
+  const meta = [p.client, p.place, U.statusName(U.PROJECT_STATUS, p.status)].filter(Boolean).join(' · ');
+  const style = p.area ? `background:var(--${p.area});color:var(--${p.area}-on,#141414)` : '';
+  return `<div class="phero ${esc(p.area || '')}" style="${style}">
+    <div><div class="pl">${esc(A ? A.name : 'SENZA FRONTE')}${p.pratica ? ' · ' + esc(p.pratica.toUpperCase()) : ''}</div><div class="pm">${esc(meta)}</div></div>
+    <div class="pk">
+      <div style="flex:1 1 220px"><small>Prossimo passo</small><b class="t">${esc(next)}</b></div>
+      <div><small>Consegna</small><b class="${s?.overdue ? 'late-t' : ''}" style="${s?.overdue ? 'color:inherit;text-decoration:underline wavy' : ''}">${p.due ? esc(U.fmtDateShort(p.due)) : '—'}</b></div>
+      <div><small>Ore</small><b>${U.fmtNum(s?.hours || 0)}${s?.hoursPlan ? ` <span style="font-size:13px;font-weight:600">su ${U.fmtNum(s.hoursPlan)}</span>` : ''}</b></div>
+    </div>
+    <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${prog}" aria-label="Avanzamento del progetto"><i style="width:${prog}%"></i></div>
+    <div class="pbl"><span>Avanzamento ${prog}%</span><span>${doneN} di ${tasks.length} attività fatte${s?.overdue ? ' · consegna superata' : ''}</span></div>
+  </div>`;
+}
+
+// Ore per fase: lavorate (registrate) contro stimate, dalle fasi delle attività
+function fasiHtml(p, ctx) {
+  const st = ctx.st;
+  const tt = calc.taskTime(st);
+  const tasks = Object.values(st.tasks).filter((x) => x.project === p.id);
+  const by = new Map();
+  for (const x of tasks) {
+    const k = (x.fase || '').trim() || 'Senza fase';
+    const r = by.get(k) || { est: 0, done: 0 };
+    r.est += Number(x.est) || 0;
+    r.done += tt[x.id] || 0;
+    by.set(k, r);
+  }
+  const loose = U.sum(Object.values(st.time).filter((e) => e.project === p.id && !e.task), (e) => e.min);
+  if (loose) {
+    const r = by.get('Senza fase') || { est: 0, done: 0 };
+    r.done += loose;
+    by.set('Senza fase', r);
+  }
+  const rows = [...by.entries()].filter(([, r]) => r.est || r.done);
+  if (!rows.length || (rows.length === 1 && rows[0][0] === 'Senza fase')) return '';
+  const max = Math.max(...rows.map(([, r]) => Math.max(r.est, r.done)));
+  const h = (m) => U.fmtNum(Math.round((m / 60) * 2) / 2);
+  const pct = (m) => ((m / max) * 100).toFixed(2);
+  const totE = U.sum(rows, ([, r]) => r.est);
+  const totD = U.sum(rows, ([, r]) => r.done);
+  return `<div class="card fasi" style="margin-bottom:14px;padding:14px 16px"><h3 style="font-size:16px;margin-bottom:8px">Ore per fase<span class="grow"></span><small>lavorate su stimate · ${h(totD)} su ${h(totE)} h</small></h3>
+    ${rows
+      .map(([k, r]) => {
+        const over = r.est && r.done > r.est;
+        return `<div class="fr" data-tip="${esc(`${k}\n${h(r.done)} h lavorate${r.est ? ' su ' + h(r.est) + ' h stimate' : ''}${over ? '\n' + h(r.done - r.est) + ' h oltre la stima' : ''}`)}"><span class="nm">${esc(k)}</span><span class="tr">${r.est ? `<i class="est" style="width:${pct(r.est)}%"></i>` : ''}<i class="done" style="width:${pct(Math.min(r.done, r.est || r.done))}%;${p.area ? `background:var(--${p.area})` : ''}"></i>${over ? `<i class="ovr" style="left:calc(${pct(r.est)}% + 2px);width:calc(${pct(r.done - r.est)}% - 2px)"></i>` : ''}</span><span class="v">${h(r.done)}${r.est ? ' su ' + h(r.est) : ''} h${over ? ` <b class="late-t">+${h(r.done - r.est)}</b>` : ''}</span></div>`;
+      })
+      .join('')}
+    <div class="legend"><span><i style="background:${p.area ? `var(--${p.area})` : 'var(--ink)'}"></i>lavorate</span><span><i style="background:var(--fill2)"></i>stimate</span><span><i style="background:var(--danger)"></i>oltre la stima</span></div></div>`;
+}
+
 function statsHtml(p, s) {
   const rate = (v) => (v === null || v === undefined ? '—' : fmtEur0(v) + '/h');
   return `<div class="mstats" data-stats>
@@ -376,7 +437,7 @@ function refreshStats(el, id, d) {
 }
 
 function panoramica(tb, p, s, d) {
-  tb.innerHTML = `${statsHtml(p, s)}
+  tb.innerHTML = `${fasiHtml(p, d.ctx())}${statsHtml(p, s)}
     <form class="fgrid" data-form>
       ${ui.fArea('area', 'Area', p.area, { none: false })}${ui.fSelect('status', 'Stato', p.status, U.PROJECT_STATUS.map((x) => [x.id, x.name]))}
       ${ui.fClient('client', 'Cliente o committente', p.client)}${ui.fEntity('entity', 'Entità contraente', calc.entityOf(store.state(), p), { hint: 'Chi firma con il cliente e incassa' })}
