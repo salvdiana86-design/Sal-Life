@@ -6,6 +6,7 @@
 import * as store from './store.js';
 import * as U from './util.js';
 import { loadGis, cfg } from './gcal.js';
+import * as GA from './gauth.js';
 
 const SCOPES = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.metadata.readonly'].join(' ');
 const API = 'https://www.googleapis.com/drive/v3';
@@ -25,17 +26,30 @@ export const configured = () => !!cfg().clientId;
 export function connected() {
   if (!token) {
     try {
-      const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+      const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || 'null');
       if (t && t.exp > Date.now() + 60000) token = t;
     } catch {}
   }
-  return !!token && token.exp > Date.now() + 30000;
+  if (token && token.exp > Date.now() + 30000) return true;
+  const sh = GA.shared(SCOPES);
+  if (sh) token = sh;
+  return !!sh;
 }
+GA.onChange(() => emit());
 
 // Da chiamare con un tocco (il browser apre la finestra di Google)
 export async function connect() {
   const c = cfg();
   if (!c.clientId) throw new Error("Prima inserisci l'ID client di Google in Impostazioni → Google");
+  if (GA.enabled()) {
+    const sh = await GA.refresh(true);
+    if (sh && GA.covers(sh, SCOPES)) {
+      token = sh;
+      lastError = '';
+      emit();
+      return true;
+    }
+  }
   await loadGis();
   return new Promise((res, rej) => {
     const tc = window.google.accounts.oauth2.initTokenClient({
@@ -46,7 +60,7 @@ export async function connect() {
         if (window.google.accounts.oauth2.hasGrantedAllScopes && !window.google.accounts.oauth2.hasGrantedAllScopes(r, ...SCOPES.split(' '))) return rej(new Error('Per usare i file serve concedere entrambi i permessi di Drive'));
         token = { access: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
         try {
-          sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+          localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
         } catch {}
         lastError = '';
         if (!c.driveConsented) store.setSettings({ gcal: { ...cfg(), driveConsented: true } });
@@ -60,14 +74,16 @@ export async function connect() {
 }
 export function disconnect() {
   try {
-    if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
+    if (token && !GA.enabled() && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
   } catch {}
   token = null;
+  localStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
   emit();
 }
 function expired() {
   token = null;
+  localStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
   emit();
   return new Error('Accesso a Google Drive scaduto: tocca “Collega Google Drive”');

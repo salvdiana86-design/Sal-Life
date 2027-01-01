@@ -4,6 +4,7 @@
 import * as store from './store.js';
 import * as U from './util.js';
 import { esc } from './util.js';
+import * as GA from './gauth.js';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar.app.created', // crea il calendario "Regia Pro" e gestisce solo i suoi eventi
@@ -29,11 +30,15 @@ export const configured = () => !!cfg().clientId;
 export function connected() {
   if (!token) {
     try {
-      const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+      const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || 'null');
       if (t && t.exp > Date.now() + 60000) token = t;
     } catch {}
   }
-  return !!token && token.exp > Date.now() + 30000;
+  if (token && token.exp > Date.now() + 30000) return true;
+  // accesso permanente: permesso di un'ora dato dalla funzione Supabase
+  const sh = GA.shared(SCOPES);
+  if (sh) token = sh;
+  return !!sh;
 }
 export const error = () => lastError;
 
@@ -50,9 +55,28 @@ export function loadGis() {
 }
 
 // Da chiamare con un tocco dell'utente (il browser apre la finestra di Google)
+async function afterToken() {
+  lastError = '';
+  fetched = [];
+  emit();
+  try {
+    await ensureStudioCalendar();
+    schedulePush(100);
+  } catch (e) {
+    lastError = e.message;
+  }
+}
 export async function connect() {
   const c = cfg();
   if (!c.clientId) throw new Error("Inserisci prima l'ID client OAuth in Impostazioni → Google Calendar");
+  if (GA.enabled()) {
+    const sh = await GA.refresh(true);
+    if (sh && GA.covers(sh, SCOPES)) {
+      token = sh;
+      await afterToken();
+      return true;
+    }
+  }
   await loadGis();
   return new Promise((res, rej) => {
     tokenClient = window.google.accounts.oauth2.initTokenClient({
@@ -62,18 +86,10 @@ export async function connect() {
         if (r.error) return rej(new Error('Accesso Google non riuscito: ' + r.error));
         token = { access: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
         try {
-          sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+          localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
         } catch {}
-        lastError = '';
-        fetched = [];
         if (!c.consented) store.setSettings({ gcal: { ...cfg(), consented: true } });
-        emit();
-        try {
-          await ensureStudioCalendar();
-          schedulePush(100);
-        } catch (e) {
-          lastError = e.message;
-        }
+        await afterToken();
         res(true);
       },
       error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'Finestra di Google chiusa' : 'Accesso Google non riuscito')),
@@ -88,23 +104,33 @@ export function resetCache() {
 }
 export function disconnect() {
   try {
-    if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
+    // con l'accesso permanente non si revoca qui: revocherebbe anche il permesso di lunga durata
+    if (token && !GA.enabled() && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
   } catch {}
   token = null;
+  localStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
   cache = new Map();
   fetched = [];
   emit();
 }
 
-async function api(path, opt = {}) {
+async function api(path, opt = {}, retried = false) {
   if (!connected()) throw new Error('Google Calendar non collegato');
   const r = await fetch(API + path, {
     ...opt,
     headers: { Authorization: 'Bearer ' + token.access, 'Content-Type': 'application/json', ...(opt.headers || {}) },
   });
+  if (r.status === 401 && !retried && GA.enabled()) {
+    const sh = await GA.refresh(true);
+    if (sh && GA.covers(sh, SCOPES)) {
+      token = sh;
+      return api(path, opt, true);
+    }
+  }
   if (r.status === 401) {
     token = null;
+    localStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
     emit();
     throw new Error('Accesso a Google scaduto: tocca “Collega Google”');
@@ -293,6 +319,16 @@ export async function push() {
 }
 
 export function init() {
+  // accesso permanente: quando arriva un permesso nuovo lo si usa; se prima non eri collegato si riparte come dopo un collegamento
+  GA.onChange(() => {
+    const sh = GA.shared(SCOPES);
+    const was = !!token && token.exp > Date.now() + 30000;
+    if (sh && token?.access !== sh.access) {
+      token = sh;
+      if (!was) return afterToken();
+    }
+    emit();
+  });
   store.onChange((ev) => {
     if (['tasks', 'projects', 'opps', 'contacts', '*'].includes(ev.coll)) if (connected()) schedulePush();
   });

@@ -85,6 +85,32 @@ function client() {
   }
   return sb;
 }
+// Sei entrato con il tuo account su questo dispositivo (serve per le funzioni su Supabase)
+export const signedIn = () => !!meta().email && available();
+// Chiama una funzione Supabase con la sessione dell'utente. Errori con .code (dal corpo della risposta) e .status.
+export async function callFunction(name, body, headers = {}) {
+  if (!available()) throw Object.assign(new Error('Libreria di sincronizzazione non caricata'), { code: 'no_lib' });
+  const { data: sd } = await client().auth.getSession();
+  if (!sd?.session) throw Object.assign(new Error('Entra con il tuo account in Impostazioni › Sincronizzazione'), { code: 'no_session' });
+  let res;
+  try {
+    res = await client().functions.invoke(name, { body, headers });
+  } catch {
+    throw Object.assign(new Error('Supabase non raggiungibile: sei offline?'), { code: 'net' });
+  }
+  const { data, error } = res;
+  if (error) {
+    const st = error.context?.status || 0;
+    let j = null;
+    try {
+      j = await error.context?.json?.();
+    } catch {}
+    const code = j?.error || (st === 404 ? 'missing' : st ? 'http' : 'net');
+    const msg = code === 'missing' ? 'La funzione «' + name + '» non è ancora installata su Supabase' : j?.error && j?.message ? j.message : code === 'net' ? 'Supabase non raggiungibile: sei offline?' : 'Errore della funzione ' + name + (st ? ' (' + st + ')' : '');
+    throw Object.assign(new Error(msg), { code, status: st });
+  }
+  return data;
+}
 async function getKey() {
   if (key) return key;
   const k = await store.kvGet('vaultKey');
@@ -164,6 +190,13 @@ export async function logout() {
   key = null;
   await store.kvDel('vaultKey');
   localStorage.removeItem(META);
+  // all'uscita si cancellano anche i permessi Google temporanei salvati sul dispositivo
+  for (const k of ['studio-stoken', 'studio-gtoken', 'studio-dtoken', 'studio-gperm']) {
+    try {
+      localStorage.removeItem(k);
+      sessionStorage.removeItem(k);
+    } catch {}
+  }
   setStatus({ phase: 'off', email: '', lastSync: '', error: '' });
 }
 

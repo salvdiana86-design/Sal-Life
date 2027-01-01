@@ -9,6 +9,7 @@ import * as store from './store.js';
 import * as U from './util.js';
 import * as A from './atlas.js';
 import { loadGis, cfg } from './gcal.js';
+import * as GA from './gauth.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -67,17 +68,29 @@ function setLast(r) {
 export function connected() {
   if (!token) {
     try {
-      const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+      const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || 'null');
       if (t && t.exp > Date.now() + 60000) token = t;
     } catch {}
   }
-  return !!token && token.exp > Date.now() + 30000;
+  if (token && token.exp > Date.now() + 30000) return true;
+  // accesso permanente: permesso di un'ora dato dalla funzione Supabase, senza finestre
+  const sh = GA.shared(SCOPE);
+  if (sh) token = sh;
+  return !!sh;
 }
 
 // Da chiamare con un tocco (il browser apre la finestra di Google)
 export async function connect() {
   const c = cfg();
   if (!c.clientId) throw new Error('Prima inserisci l’ID client di Google in Impostazioni › Google');
+  if (GA.enabled()) {
+    const sh = await GA.refresh(true);
+    if (sh && GA.covers(sh, SCOPE)) {
+      token = sh;
+      emit();
+      return true;
+    }
+  }
   await loadGis();
   return new Promise((res, rej) => {
     const tc = window.google.accounts.oauth2.initTokenClient({
@@ -88,7 +101,7 @@ export async function connect() {
         if (window.google.accounts.oauth2.hasGrantedAllScopes && !window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return rej(new Error('Per il registro serve il permesso sui file scelti da te'));
         token = { access: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
         try {
-          sessionStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+          localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
         } catch {}
         emit();
         res(true);
@@ -101,6 +114,7 @@ export async function connect() {
 export function disconnect() {
   token = null;
   try {
+    localStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
   } catch {}
   emit();
@@ -110,13 +124,20 @@ function expired() {
   return new Error('Accesso a Google scaduto: tocca «Collega Google»');
 }
 
-async function api(url, opt = {}) {
+async function api(url, opt = {}, retried = false) {
   if (!connected()) throw new Error('Google non collegato: tocca «Collega Google»');
   let r;
   try {
     r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token.access, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
   } catch {
     throw new Error('Google non raggiungibile: sei offline?');
+  }
+  if (r.status === 401 && !retried && GA.enabled()) {
+    const sh = await GA.refresh(true);
+    if (sh && GA.covers(sh, SCOPE)) {
+      token = sh;
+      return api(url, opt, true);
+    }
   }
   if (r.status === 401) throw expired();
   const j = await r.json().catch(() => ({}));
@@ -715,6 +736,12 @@ async function autoRun(why) {
 }
 export function startAuto() {
   if (timer) return;
+  // con l'accesso permanente il permesso arriva da solo: appena c'è, si legge il registro
+  GA.onChange(() => {
+    emit();
+    const l = last();
+    if (!l || Date.now() - Date.parse(l.at) > 60000) autoRun('accesso Google rinnovato');
+  });
   autoRun('apertura');
   timer = setInterval(() => document.visibilityState !== 'hidden' && autoRun('ogni 5 minuti'), AUTO_MIN * 60000);
   document.addEventListener('visibilitychange', () => {

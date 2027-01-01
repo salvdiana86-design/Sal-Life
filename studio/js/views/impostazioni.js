@@ -5,6 +5,7 @@ import * as ui from '../ui.js';
 import * as S from '../sync.js';
 import * as G from '../gcal.js';
 import * as DR from '../gdrive.js';
+import * as GA from '../gauth.js';
 import * as IO from '../io.js';
 import * as D from '../demo.js';
 import * as F from '../forms.js';
@@ -17,6 +18,32 @@ const { esc, AREAS, AREA_IDS } = U;
 let codeStep = false;
 let authMode = 'login'; // 'login' oppure 'signup'
 let sentTo = ''; // email a cui è partita la conferma
+
+// Accesso Google permanente (funzione Supabase «google-auth»)
+function permHtml(g) {
+  const on = GA.enabled();
+  const inf = GA.info();
+  const signed = S.signedIn();
+  const since = inf?.since ? `attivo dal ${U.fmtDate(inf.since.slice(0, 10))}` : 'attivo';
+  const ended = !on && inf?.endedAt ? `<p class="small late-t" style="margin:6px 0 0">Si è interrotto il ${U.fmtDate(inf.endedAt.slice(0, 10))}${inf.why === 'revoked' ? ': l’accesso è stato revocato su Google' : ''}. Riattivalo con un tocco.</p>` : '';
+  return `<div class="permbox ${on ? 'on' : ''}">
+    <div class="pb-h"><span class="pb-i">${ui.icon(on ? 'ok' : 'key')}</span><div class="pb-t"><b>Accesso permanente a Google</b><small>${on ? `${since} · Calendar, Drive e registro di ATLAS si ricollegano da soli` : 'Ti colleghi una volta sola, poi Regia non ti chiede più «Collega Google»'}</small></div>
+    ${
+      on
+        ? `<button class="btn sm" data-act="gacheck">${ui.icon('refresh')}Verifica</button><button class="btn sm ghost" data-act="gaunlink">Disattiva</button>`
+        : `<button class="btn sm primary" data-act="galink" ${g.clientId && signed ? '' : 'disabled'}>Attiva</button>`
+    }</div>
+    ${!signed && !on ? `<p class="small faint" style="margin:6px 0 0">Serve l’accesso con il tuo account (sezione Sincronizzazione): il permesso si lega a quello.</p>` : ''}${ended}${on && GA.error() ? `<p class="small late-t" style="margin:6px 0 0">${esc(GA.error())}</p>` : ''}
+    <details class="pb-d"><summary class="small">Come funziona e cosa serve su Supabase</summary>
+      <p class="small muted">Una piccola funzione su Supabase (<code>google-auth</code>, gratuita, nessuna API a pagamento) conserva cifrato il permesso di lunga durata e dà a Regia, quando serve, un permesso nuovo di un’ora. Il permesso di lunga durata non arriva mai sul dispositivo; Netto non viene toccato. Puoi disattivarlo qui o da myaccount.google.com › Sicurezza › App di terze parti.</p>
+      <ol class="small muted" style="padding-left:18px;line-height:1.7;margin:0">
+        <li>Supabase › SQL Editor: esegui <a href="https://github.com/salvdiana86-design/Sal-Life/blob/main/studio/server/google-auth.sql" target="_blank" rel="noopener">google-auth.sql</a> (crea la tabella protetta).</li>
+        <li>Supabase › Edge Functions › nuova funzione <code>google-auth</code> dall’editor: incolla <a href="https://github.com/salvdiana86-design/Sal-Life/blob/main/studio/server/google-auth/index.ts" target="_blank" rel="noopener">index.ts</a> e pubblica.</li>
+        <li>Edge Functions › Secrets: <code>GOOGLE_CLIENT_ID</code> (lo stesso di qui sopra) e <code>GOOGLE_CLIENT_SECRET</code> (Google Cloud › Credenziali › il tuo client web).</li>
+        <li>Torna qui e premi <b>Attiva</b>: una finestra di Google, poi basta.</li>
+      </ol></details>
+  </div>`;
+}
 
 export function render(root, ctx) {
   const st = store.state();
@@ -83,6 +110,7 @@ export function render(root, ctx) {
     <form class="fgrid" data-gform>${ui.fText('clientId', 'ID client OAuth di Google', g.clientId, { full: true, ph: '1234567890-abc….apps.googleusercontent.com', hint: 'Si crea una volta su Google Cloud: istruzioni qui sotto' })}
       ${ui.fText('apiKey', 'Chiave API (Google Picker)', g.apiKey, { ph: 'AIza…', type: 'password', hint: 'Serve solo per scegliere il registro di ATLAS. Resta nascosta.' })}${ui.fText('projectNumber', 'Numero del progetto Google', g.projectNumber, { ph: '123456789012', hint: 'Google Cloud › Dashboard del progetto' })}
       ${ui.fCheck('write', 'Scrivi scadenze e appuntamenti nel calendario dedicato', g.write !== false)}${ui.fCheck('writeProjects', 'Scrivi anche le consegne dei progetti', g.writeProjects !== false)}</form>
+    ${permHtml(g)}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${
       G.connected()
         ? `<span class="pill ok">Collegato</span><button class="btn" data-act="gpush">${ui.icon('refresh')}Aggiorna il calendario dedicato</button><button class="btn" data-act="gcals">Scegli i calendari da leggere</button><button class="btn ghost" data-act="gdisc">Scollega</button>`
@@ -103,7 +131,7 @@ export function render(root, ctx) {
         <li>Per il registro di ATLAS: in <i>Credenziali → Crea credenziali → Chiave API</i> limitala a <b>Google Picker API</b> e al sito <code>${esc(location.origin)}/*</code>; copiala qui sopra con il numero del progetto.</li>
         <li>Copia l'ID client qui sopra e premi “Collega Google Calendar” e “Collega Google Drive”.</li>
       </ol>
-      <p class="small faint">Con l'app in modalità di test Google mostra l'avviso “app non verificata”: è la tua, scegli <i>Continua</i>. L'accesso dura circa un'ora; poi basta un tocco su “Collega” per riprenderlo. Drive chiede due permessi: creare i file del gestionale e vedere l'elenco dei file nelle cartelle dei progetti.</p></details>
+      <p class="small faint">Con l'app in modalità di test Google mostra l'avviso “app non verificata”: è la tua, scegli <i>Continua</i>. Senza accesso permanente il collegamento dura circa un'ora; poi basta un tocco su “Collega” per riprenderlo. Drive chiede due permessi: creare i file del gestionale e vedere l'elenco dei file nelle cartelle dei progetti.</p></details>
   </section>
 
   <section class="card"><h3>${ui.icon('file')} Notion</h3>
@@ -259,6 +287,33 @@ function bind(root, ctx) {
     store.setSettings({ gcal: { ...G.cfg(), clientId: v.clientId, apiKey: String(v.apiKey || '').trim(), projectNumber: String(v.projectNumber || '').replace(/\s/g, ''), write: v.write, writeProjects: v.writeProjects } });
     const b = root.querySelector('[data-act=gconn]');
     if (b) b.disabled = !v.clientId;
+  });
+  act('galink', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      await GA.link();
+      ui.toast('Accesso permanente attivo: Google si ricollega da solo');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    ctx.rerender();
+  });
+  act('gacheck', async () => {
+    const t = await GA.refresh(true);
+    ui.toast(t ? 'Accesso permanente funzionante' : GA.error() || 'Accesso permanente non disponibile');
+    ctx.rerender();
+  });
+  act('gaunlink', async () => {
+    const ok = await ui.confirmDialog({ title: 'Disattivare l’accesso permanente?', text: 'Regia revoca il permesso presso Google e lo cancella da Supabase. Poi torna l’accesso classico: un tocco su «Collega Google» ogni ora.', ok: 'Disattiva' });
+    if (!ok) return;
+    try {
+      await GA.unlink();
+      ui.toast('Accesso permanente disattivato');
+    } catch (err) {
+      ui.toast(err.message);
+    }
+    ctx.rerender();
   });
   act('gconn', async () => {
     try {

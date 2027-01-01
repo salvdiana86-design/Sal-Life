@@ -84,7 +84,10 @@ export function overview(st = store.state(), now = Date.now()) {
     const h = ageH(i.requestedAt, now);
     if (h > 48) err.push({ lvl: 'warn', title: 'Incarico non ancora preso in carico', sub: `${clip(i.name, 50)} · richiesto ${when(i.requestedAt)}`, inc: i.id, tag: 'Guido' });
   }
-  const recent = g.runs.filter((x) => ageH(x.startedAt, now) <= 24 * 7);
+  // un'esecuzione con errori o parziale non conta più se dopo ce n'è una riuscita dello stesso modulo
+  const lastOk = {};
+  for (const x of g.runs) if (x.status === 'ok' && (!lastOk[x.module] || x.startedAt > lastOk[x.module])) lastOk[x.module] = x.startedAt;
+  const recent = g.runs.filter((x) => ageH(x.startedAt, now) <= 24 * 7 && !(lastOk[x.module] && x.startedAt < lastOk[x.module]));
   for (const x of recent.filter((x) => x.status === 'errore').slice(0, 3)) err.push({ lvl: 'late', title: `Esecuzione con errori: ${x.name}`, sub: `${R.MODULES[x.module]} · ${when(x.startedAt)} · ${clip(x.errors.join(' · ') || x.summary, 100)}`, run: x.key, tag: R.MODULES[x.module] });
   for (const x of recent.filter((x) => x.status === 'parziale').slice(0, 2)) err.push({ lvl: 'warn', title: `Esecuzione parziale: ${x.name}`, sub: `${R.MODULES[x.module]} · ${when(x.startedAt)} · ${clip(x.errors.join(' · ') || x.summary, 100)}`, run: x.key, tag: R.MODULES[x.module] });
   if (linked && g.runs.length) {

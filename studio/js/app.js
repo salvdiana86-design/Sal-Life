@@ -6,6 +6,7 @@ import * as calc from './calc.js';
 import * as S from './sync.js';
 import * as G from './gcal.js';
 import * as Reg from './registro.js';
+import * as GA from './gauth.js';
 import * as F from './forms.js';
 import * as D from './demo.js';
 import * as Ch from './charts.js';
@@ -22,7 +23,7 @@ import * as Obi from './views/obiettivi.js';
 import * as Pro from './views/proposte.js';
 import { seedEntities, pendingCount } from './atlas.js';
 
-const VERSION = '1.10.2';
+const VERSION = '1.11.0';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [
@@ -523,6 +524,8 @@ async function boot() {
   await S.start();
   render();
   Reg.startAuto();
+  GA.onChange(() => render());
+  GA.start();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 boot();
