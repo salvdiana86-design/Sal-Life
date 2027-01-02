@@ -28,7 +28,7 @@ export function overview(st = store.state(), now = Date.now()) {
   const l = linked ? R.last() : null;
   const g = R.guido();
   const props = Object.values(st.proposals || {});
-  const incs = Object.values(st.incarichi || {}).filter((i) => !linked || i.sheetId === R.sheet()?.id);
+  const incs = Object.values(st.incarichi || {}).filter((i) => (!linked || i.sheetId === R.sheet()?.id) && !i.mergedInto);
   const pri = [];
   const run = [];
   const due = [];

@@ -23,6 +23,8 @@ export function summary(r) {
   if (r.appended) parts.push(`${r.appended} ${r.appended === 1 ? 'incarico scritto' : 'incarichi scritti'} nel foglio`);
   if (r.decisions) parts.push(`${r.decisions} ${r.decisions === 1 ? 'decisione scritta' : 'decisioni scritte'}`);
   if (r.cancels) parts.push(`${r.cancels} ${r.cancels === 1 ? 'annullamento scritto' : 'annullamenti scritti'}`);
+  if (r.amended) parts.push(`istruzioni integrate in ${r.amended} ${r.amended === 1 ? 'incarico' : 'incarichi'}`);
+  if (r.merged) parts.push(`${r.merged} ${r.merged === 1 ? 'incarico doppio unito' : 'incarichi doppi uniti'}`);
   if (r.created?.length) parts.push(`schede create: ${r.created.join(', ')}`);
   return parts.join(' · ');
 }
@@ -32,6 +34,25 @@ const ACT_ICON = { approfondisci: 'search', proposta: 'pen', candidatura: 'file'
 export const DECK_ACTIONS = ['proposta', 'candidatura'];
 const DECK_HEAD = 'Presentazione su misura:';
 const DECK_RE = /^Presentazione su misura:[^\n]*\n*/;
+const DECK_ANY = /Presentazione su misura:[^\n]*\n*/;
+const AMEND_RE = /\n*— Integrazione del ([0-9/]+ [0-9:]+): /;
+// Istruzioni: testo iniziale e integrazioni datate, la riga della presentazione diventa un'etichetta
+function instrHtml(text) {
+  const parts = String(text || '').split(AMEND_RE);
+  const base = parts[0];
+  const chip = (t) => (DECK_ANY.test(t) ? `<em class="dk-chip">${ui.icon('slides')}Presentazione su misura</em>` : '');
+  const clean = (t) => esc(t.replace(DECK_ANY, '').trim());
+  let h = `${chip(base)}${clean(base)}`;
+  for (let k = 1; k < parts.length; k += 2) h += `<div class="inc-amend"><b>Integrazione del ${esc(parts[k])}</b>${chip(parts[k + 1] || '')}${clean(parts[k + 1] || '')}</div>`;
+  return h;
+}
+const LOG_TXT = { amend: () => 'Istruzioni integrate', merged: (r) => `Unito l’incarico uguale ${r} (creato in doppio o su un altro dispositivo)`, mergedInto: (r) => `Unito a ${r}, che resta l’incarico da seguire`, forced: (r) => `Creato di proposito come nuovo incarico, accanto a ${r}` };
+function histHtml(i) {
+  const mine = (Array.isArray(i.log) ? i.log : []).map((e) => `${e.at} · Regia · ${(LOG_TXT[e.type] || (() => e.type))(e.ref || '')}`);
+  const guido = i.atlas?.history || [];
+  const all = [...mine, ...guido];
+  return all.length ? `<details class="inc-hist"><summary>Storico (${all.length})</summary><div class="small muted inc-text">${all.map(esc).join('\n')}</div></details>` : '';
+}
 export function deckLine(name, brand) {
   const who = brand ? `coerente con l’identità di ${brand}` : 'coerente con l’identità del fronte giusto (NEEDLE, DOMOTEK o DIANICA)';
   return `${DECK_HEAD} creane una nuova dedicata a «${String(name || '').slice(0, 120)}», non riusare presentazioni generiche: ${who}, con i progetti e le competenze più pertinenti a questa opportunità. Salvala su Drive, mettila tra i Documenti dell’incarico e allegala alla bozza Gmail (se l’allegato non si può, metti il link nel testo).`;
@@ -76,11 +97,11 @@ export function incHtml(i) {
     <h4 class="inc-t">${esc(i.name)}</h4>
     <div class="inc-meta">${i.ref ? `${esc(i.ref)} · ` : ''}richiesto ${esc(whenStamp(i.requestedAt))}${at.completedAt ? ' · completato ' + esc(whenStamp(at.completedAt)) : at.updatedAt ? ' · aggiornato ' + esc(whenStamp(at.updatedAt)) : ''} · <span class="faint">${esc(i.id)}</span></div>
     ${steps}
-    ${i.instructions ? (() => { const deck = DECK_RE.test(i.instructions); const rest = i.instructions.replace(DECK_RE, '').trim(); return `<blockquote class="inc-ins"><span>Le tue istruzioni</span>${deck ? `<em class="dk-chip">${ui.icon('slides')}Presentazione su misura</em>` : ''}${rest ? esc(rest) : deck ? '' : ''}</blockquote>`; })() : ''}
+    ${i.instructions ? `<blockquote class="inc-ins"><span>Le tue istruzioni</span>${instrHtml(i.instructions)}</blockquote>` : ''}
     ${at.result ? `<div class="inc-res"><span><i class="gs" aria-hidden="true">G</i>Risultato di Guido</span><div class="inc-text">${esc(at.result)}</div></div>` : ''}
     ${at.docs?.length || at.gmail ? `<div class="inc-links">${((seen) => (at.docs || []).map((u, n) => link(u, docLabel(u, n, seen), 'srcc')).join(''))({})}${at.gmail ? link(at.gmail, 'Apri la bozza in Gmail', 'srcc') : ''}</div>` : ''}
     ${at.errors ? `<div class="pmsg err">${ui.icon('alert')}${esc(at.errors)}</div>` : ''}
-    ${at.history?.length ? `<details class="inc-hist"><summary>Storico (${at.history.length})</summary><div class="small muted inc-text">${at.history.map(esc).join('\n')}</div></details>` : ''}
+    ${histHtml(i)}
   </article>`;
 }
 
@@ -90,7 +111,7 @@ function regData() {
   if (draft.key && !rows.some((p) => p.key === draft.key)) draft.key = '';
   const incs = store
     .list('incarichi')
-    .filter((i) => !sh || i.sheetId === sh.id)
+    .filter((i) => (!sh || i.sheetId === sh.id) && !i.mergedInto)
     .sort((a, b) => (R.order(a) < R.order(b) ? 1 : -1));
   return { sh, rows, incs };
 }
@@ -143,6 +164,92 @@ export function workHtml() {
     }
     ${incs.length ? `<div class="inc-h"><h3 class="disp">Incarichi</h3><small>${openN} in corso · ${incs.length} in tutto</small></div><div class="incs">${incs.slice(0, 40).map(incHtml).join('')}</div>` : ''}
   </div>`;
+}
+
+// «Incarico già assegnato»: si apre quello esistente. Da qui si integrano le sue istruzioni oppure,
+// solo con una conferma esplicita, si crea comunque un incarico nuovo.
+export function dupDialog(existing, want = {}, ctx) {
+  const a = R.actionOf(existing.action);
+  const st = existing.atlas?.state || '';
+  const note = !existing.out?.row
+    ? 'Non è ancora nel foglio: l’integrazione parte insieme all’incarico.'
+    : st === 'presa_in_carico' || st === 'in_lavorazione'
+      ? 'Guido ci sta già lavorando: l’integrazione arriva nel foglio e la vede quando rilegge le istruzioni.'
+      : 'Guido non l’ha ancora preso: leggerà le istruzioni con l’integrazione.';
+  const deckShown = DECK_ACTIONS.includes(existing.action) && !!want.deck && !DECK_ANY.test(existing.instructions || '');
+  const card = incHtml(existing).replace(/<button[^>]*data-inc(cancel|next)[^>]*>.*?<\/button>/gs, '');
+  const flash = () =>
+    setTimeout(() => {
+      const el = document.querySelector(`#incarichi [data-inc="${CSS.escape(existing.id)}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 2200);
+    }, 60);
+  let closeMe = null;
+  ui.modal({
+    title: 'Incarico già assegnato',
+    body: `<div tabindex="-1" autofocus></div><p class="dup-lead">${ui.icon('alert')}<span>C’è già un incarico «${esc(a?.label || existing.action)}» aperto su «${esc(existing.name)}». Eccolo: niente doppioni.</span></p>
+      <div class="incs">${card}</div>
+      <section class="nextstep dupadd" aria-label="Aggiungi istruzioni">
+        <h4>Vuoi aggiungere istruzioni?</h4>
+        <p class="small faint" style="margin:0">${esc(note)}</p>
+        ${deckToggle('adeck', true, deckShown)}
+        <label class="field"><span>Da aggiungere a quelle dell’incarico</span><textarea class="ctl" name="atext" rows="3" maxlength="1500" placeholder="Es. scrivi anche all’ufficio tecnico, proponi un incontro a metà gennaio">${esc(want.text || '')}</textarea></label>
+        <p class="small faint" style="margin:0">Le istruzioni di prima restano; l’integrazione va in fondo con la data. Preferisci un incarico separato? <button type="button" class="linkbtn" data-force>Crea comunque un nuovo incarico</button></p>
+      </section>`,
+    ok: 'Integra le istruzioni',
+    cancel: 'Chiudi',
+    onOpen: (m, close) => {
+      closeMe = close;
+      m.querySelector('[data-force]')?.addEventListener('click', () =>
+        ui.modal({
+          title: 'Creare un secondo incarico uguale?',
+          body: `<p>Su «${esc(existing.name)}» c’è già «${esc(a?.label || existing.action)}» aperto (${esc(existing.id)}). Se confermi, Guido riceve un altro incarico separato con le istruzioni che hai scritto, e li lavora entrambi.</p>`,
+          ok: 'Sì, crea un nuovo incarico',
+          cancel: 'No, torna indietro',
+          onOk: async () => {
+            const text = withDeck(m.elements.atext.value, !!m.elements.adeck?.checked && deckShown, existing.action, want.name || existing.name, want.brand || '');
+            try {
+              const nu = R.assign({ key: existing.key, action: existing.action, instructions: text, force: true });
+              closeMe?.();
+              if (R.connected()) await doSync('nuovo incarico confermato');
+              else ui.toast(`Incarico ${nu.id} salvato: lo scrivo nel foglio appena colleghi Google`);
+              want.done?.(nu);
+              ctx?.rerender?.();
+            } catch (err) {
+              ui.toast(err.message);
+              return false;
+            }
+            return true;
+          },
+        })
+      );
+    },
+    onOk: async (m) => {
+      const extra = String(m.elements.atext.value || '').trim();
+      const deck = deckShown && !!m.elements.adeck?.checked;
+      if (!extra && !deck) {
+        ui.toast('Scrivi cosa aggiungere, oppure chiudi');
+        m.elements.atext.focus();
+        return false;
+      }
+      const text = deck ? `${deckLine(want.name || existing.name, want.brand || '')}${extra ? '\n' + extra : ''}` : extra;
+      try {
+        R.amend(existing.id, text);
+      } catch (err) {
+        ui.toast(err.message);
+        return false;
+      }
+      if (R.connected()) await doSync('istruzioni integrate');
+      else ui.toast('Istruzioni integrate: le scrivo nel foglio appena colleghi Google');
+      want.done?.(existing);
+      ctx?.rerender?.();
+      flash();
+      return true;
+    },
+  });
+  flash();
 }
 
 // Finestra del risultato: leggi cosa ha fatto Guido e decidi subito il prossimo passo
@@ -213,7 +320,18 @@ export function openResult(id, ctx) {
       }
       const action = m.elements.nact.value;
       const text = m.elements.ntext.value;
-      const nu = R.assign({ key: inc.key, action, instructions: withDeck(text, m.elements.ndeck?.checked, action, prop.fields?.name || prop.sheet?.name || inc.name, brand) });
+      let nu;
+      try {
+        nu = R.assign({ key: inc.key, action, instructions: withDeck(text, m.elements.ndeck?.checked, action, prop.fields?.name || prop.sheet?.name || inc.name, brand) });
+      } catch (err) {
+        if (err.code !== 'duplicate') {
+          ui.toast(err.message);
+          return false;
+        }
+        if (unread) R.markRead(id);
+        setTimeout(() => dupDialog(err.existing, { text, deck: !!m.elements.ndeck?.checked, name: prop.fields?.name || prop.sheet?.name || inc.name, brand }, ctx), 0);
+        return true;
+      }
       if (unread) R.markRead(id);
       if (R.connected()) await doSync('prossimo passo');
       else ui.toast(`Incarico ${nu.id} salvato: lo scrivo nel foglio appena colleghi Google`);
@@ -282,22 +400,44 @@ export function bind(root, ctx) {
         if (dk) dk.hidden = !DECK_ACTIONS.includes(draft.action);
       }
     });
+    let saving = false;
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (saving) return;
       keep();
       if (!draft.key) return ui.toast('Scegli un’opportunità del registro');
+      const btn = f.querySelector('button[type=submit]');
+      const label = btn?.innerHTML;
+      saving = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Salvataggio…';
+      }
+      const prop = store.list('proposals').find((x) => x.key === draft.key && x.sheet);
+      const opp = prop?.status === 'accepted' && prop.result?.coll === 'opps' ? store.get('opps', prop.result.id) : null;
+      const pname = prop?.fields?.name || prop?.sheet?.name || draft.key;
+      const brand = brandOf(prop, opp);
       try {
-        const prop = store.list('proposals').find((x) => x.key === draft.key && x.sheet);
-        const opp = prop?.status === 'accepted' && prop.result?.coll === 'opps' ? store.get('opps', prop.result.id) : null;
-        const pname = prop?.fields?.name || prop?.sheet?.name || draft.key;
-        const inc = R.assign({ key: draft.key, action: draft.action, instructions: withDeck(draft.text, draft.deck !== false, draft.action, pname, brandOf(prop, opp)) });
+        const inc = R.assign({ key: draft.key, action: draft.action, instructions: withDeck(draft.text, draft.deck !== false, draft.action, pname, brand) });
         draft = { key: '', action: 'approfondisci', text: '', deck: true };
         if (R.connected()) await doSync('incarico assegnato');
         else ui.toast(`Incarico ${inc.id} salvato: lo scrivo nel foglio appena colleghi Google`);
+        ctx.rerender();
       } catch (err) {
-        ui.toast(err.message);
+        if (err.code === 'duplicate') {
+          // il modulo resta com'era finché non decidi: integrare, creare un nuovo incarico o lasciar perdere
+          const want = { text: draft.text, deck: draft.deck !== false, name: pname, brand, done: () => (draft = { key: '', action: 'approfondisci', text: '', deck: true }) };
+          dupDialog(err.existing, want, ctx);
+        } else ui.toast(err.message);
+        if (btn?.isConnected) {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+          btn.innerHTML = label;
+        }
+      } finally {
+        saving = false;
       }
-      ctx.rerender();
     });
   }
   root.querySelectorAll('[data-incnext]').forEach((b) => b.addEventListener('click', () => openResult(b.dataset.incnext, ctx)));

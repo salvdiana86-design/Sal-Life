@@ -34,7 +34,8 @@ export const H_REG = { id: 'ID', name: 'Destinatario / progetto', state: 'Stato'
 export const H_INC = ['ID incarico', 'Richiesto il', 'Chiave opportunità', 'Opportunità', 'Azione', 'Istruzioni di Saso', 'Annullato il', 'Stato', 'Aggiornato il', 'Completato il', 'Risultato', 'Documenti', 'Bozza Gmail', 'Errori', 'Storico', 'Proposte JSON'];
 export const H_DIA = ['Chiave', 'Tipo', 'Creato il', 'JSON'];
 const INC_REGIA = H_INC.slice(0, 7);
-const MAX_INSTR = 2000;
+const MAX_INSTR = 2000; // testo scritto in una volta
+const MAX_TOTAL = 4000; // istruzioni con le integrazioni
 
 // ---------- Stato del collegamento ----------
 let token = null;
@@ -291,9 +292,31 @@ export const rows = () => store.list('proposals').filter((p) => p.sheet?.key || 
 // ordine di assegnazione: minuto scritto nel foglio, poi il momento esatto del salvataggio
 export const order = (i) => `${i.requestedAt || ''}|${String(i.c || 0).padStart(15, '0')}`;
 export const forKey = (key) => store.list('incarichi').filter((i) => i.key === key).sort((a, b) => (order(a) < order(b) ? 1 : -1));
-export const open = (i) => !i.cancelledAt && !FINAL.includes(i.atlas?.state || '');
+export const open = (i) => !i.cancelledAt && !i.mergedInto && !FINAL.includes(i.atlas?.state || '');
 
-export function assign({ key, action, instructions = '' }) {
+// ---------- Doppioni ----------
+// Stesso incarico = stesso registro, stessa chiave opportunità, stessa azione, ancora aperto
+// (compresi quelli non ancora scritti nel foglio). Azioni diverse, o dopo un incarico chiuso, restano possibili.
+const rank = (i) => [i.atlas?.state ? 0 : 1, i.out?.row ? 0 : 1, i.out?.rowN || 1e9, order(i), i.id];
+const byRank = (a, b) => {
+  const x = rank(a);
+  const y = rank(b);
+  for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] < y[k] ? -1 : 1;
+  return 0;
+};
+export function openSame(key, action, sheetId = sheet()?.id) {
+  return store
+    .list('incarichi')
+    .filter((i) => i.sheetId === sheetId && i.key === key && i.action === action && open(i))
+    .sort(byRank);
+}
+export const findOpen = (key, action) => openSame(key, action)[0] || null;
+const fmtStamp = (at) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(at || '') ? `${at.slice(8, 10)}/${at.slice(5, 7)}/${at.slice(0, 4)} ${at.slice(11, 16)}` : at || '');
+export const amendBlock = (at, text) => `— Integrazione del ${fmtStamp(at)}: ${text}`;
+const joinInstr = (base, blk) => (base ? `${base}\n\n${blk}` : blk);
+const logOf = (i, e) => [...(Array.isArray(i.log) ? i.log : []), e].slice(-100);
+
+export function assign({ key, action, instructions = '', force = false }) {
   const sh = sheet();
   if (!sh?.id) throw new Error('Collega prima il registro di ATLAS');
   const a = actionOf(action);
@@ -302,6 +325,8 @@ export function assign({ key, action, instructions = '' }) {
   if (!p) throw new Error('Questa opportunità non è nel registro di ATLAS');
   const text = String(instructions || '').trim();
   if (text.length > MAX_INSTR) throw new Error(`Istruzioni troppo lunghe (massimo ${MAX_INSTR} caratteri)`);
+  const dup = findOpen(key, a.id);
+  if (dup && !force) throw Object.assign(new Error('Incarico già assegnato'), { code: 'duplicate', existing: dup });
   const now = new Date();
   const inc = {
     id: newId(now),
@@ -316,10 +341,84 @@ export function assign({ key, action, instructions = '' }) {
     cancelledAt: '',
     out: { row: false, decision: false, cancel: false }, // cosa resta da scrivere nel foglio
     atlas: { state: '' },
+    // creato di proposito accanto a uno uguale ancora aperto: non va unito in automatico
+    ...(dup ? { forced: true, log: [{ at: stampNow(now), type: 'forced', ref: dup.id }] } : {}),
   };
   store.put('incarichi', inc);
   emit();
   return inc;
+}
+
+// Aggiunge istruzioni a un incarico aperto: il testo di prima resta, l'integrazione va in fondo con la data
+export function amend(id, instructions) {
+  const i = store.get('incarichi', id);
+  if (!i || !open(i)) throw new Error('Questo incarico è già chiuso: assegnane uno nuovo');
+  const text = String(instructions || '').trim();
+  if (!text) throw new Error('Scrivi cosa aggiungere alle istruzioni');
+  if (text.length > MAX_INSTR) throw new Error(`Istruzioni troppo lunghe (massimo ${MAX_INSTR} caratteri)`);
+  if ((i.instructions || '').includes(text)) throw new Error('Queste istruzioni ci sono già');
+  const at = stampNow();
+  const next = joinInstr(i.instructions || '', amendBlock(at, text));
+  if (next.length > MAX_TOTAL) throw new Error(`Con questa integrazione le istruzioni superano ${MAX_TOTAL} caratteri: accorciala o assegna un nuovo incarico`);
+  const rec = store.patch('incarichi', id, {
+    instructions: next,
+    amends: [...(Array.isArray(i.amends) ? i.amends : []), { at, text }].slice(-50),
+    log: logOf(i, { at, type: 'amend' }),
+    out: { ...(i.out || {}), instr: i.out?.row ? false : i.out?.instr ?? true },
+  });
+  emit();
+  return rec;
+}
+
+// Unisce gli incarichi uguali nati su dispositivi diversi (o prima di leggere il foglio).
+// Resta quello che Guido ha già preso, poi quello già nel foglio, poi il più vecchio: la scelta è la
+// stessa su ogni dispositivo. Gli altri passano le loro istruzioni al superstite e restano nello
+// storico come «uniti»; se erano già nel foglio e Guido non li ha toccati, si annullano lì.
+// Quelli creati di proposito come nuovi (forced) non si uniscono mai.
+export function dedupe(res = null, sheetId = sheet()?.id) {
+  if (!sheetId) return 0;
+  const groups = new Map();
+  for (const i of store.list('incarichi')) {
+    if (i.sheetId !== sheetId || !open(i) || i.forced) continue;
+    const k = i.key + '\u0000' + i.action;
+    groups.set(k, [...(groups.get(k) || []), i]);
+  }
+  let merged = 0;
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    g.sort(byRank);
+    const keep = g[0];
+    for (const o of g.slice(1)) {
+      if (o.out?.row && o.atlas?.state) {
+        res?.warnings.push(`Due incarichi «${actionOf(o.action)?.label || o.action}» su «${o.name}» sono già in lavorazione (${keep.id}, ${o.id}): controllali`);
+        continue;
+      }
+      const s = store.get('incarichi', keep.id);
+      const text = String(o.instructions || '').trim();
+      const at = o.requestedAt || stampNow();
+      const addText = text && !(s.instructions || '').includes(text);
+      const next = addText ? joinInstr(s.instructions || '', amendBlock(at, text)).slice(0, MAX_TOTAL) : s.instructions || '';
+      store.patch('incarichi', s.id, {
+        instructions: next,
+        ...(addText ? { amends: [...(Array.isArray(s.amends) ? s.amends : []), { at, text, from: o.id }].slice(-50) } : {}),
+        log: logOf(s, { at: stampNow(), type: 'merged', ref: o.id }),
+        out: { ...(s.out || {}), ...(addText && s.out?.row ? { instr: false } : {}) },
+      });
+      const inSheet = !!o.out?.row;
+      store.patch('incarichi', o.id, {
+        mergedInto: s.id,
+        ...(inSheet ? { cancelledAt: stampNow() } : {}),
+        log: logOf(o, { at: stampNow(), type: 'mergedInto', ref: s.id }),
+        out: { ...(o.out || {}), decision: true, decisionSkipped: true, ...(inSheet ? { cancel: false } : {}) },
+      });
+      merged++;
+    }
+  }
+  if (merged) {
+    if (res) res.merged = (res.merged || 0) + merged;
+    emit();
+  }
+  return merged;
 }
 export function cancel(id) {
   const i = store.get('incarichi', id);
@@ -480,7 +579,7 @@ function readIncarichi(I, res, sh) {
       // riga creata da un altro dispositivo e non ancora arrivata qui: è la stessa riga, la ricopio
       const act = ACTIONS.find((a) => a.id === r.get('Azione'));
       if (!act) continue;
-      inc = store.put('incarichi', { id: iid, sheetId: sh.id, key: r.get('Chiave opportunità'), ref: '', name: r.get('Opportunità').slice(0, 200), opp: '', action: act.id, instructions: r.get('Istruzioni di Saso').slice(0, MAX_INSTR), requestedAt: r.get('Richiesto il').slice(0, 20), cancelledAt: r.get('Annullato il').slice(0, 20), out: { row: true, decision: true, cancel: !!r.get('Annullato il') }, atlas: { state: '' } });
+      inc = store.put('incarichi', { id: iid, sheetId: sh.id, key: r.get('Chiave opportunità'), ref: '', name: r.get('Opportunità').slice(0, 200), opp: '', action: act.id, instructions: r.get('Istruzioni di Saso').slice(0, MAX_TOTAL), requestedAt: r.get('Richiesto il').slice(0, 20), cancelledAt: r.get('Annullato il').slice(0, 20), out: { row: true, decision: true, cancel: !!r.get('Annullato il') }, atlas: { state: '' } });
     }
     const state = Object.prototype.hasOwnProperty.call(STATES, r.get('Stato')) ? r.get('Stato') : '';
     if (r.get('Stato') && !state) res.warnings.push(`Incarichi, riga ${r.n}: stato «${r.get('Stato').slice(0, 30)}» non previsto`);
@@ -496,6 +595,12 @@ function readIncarichi(I, res, sh) {
     };
     const out = { ...(inc.out || {}), row: true, rowN: r.n };
     if (r.get('Annullato il')) out.cancel = true;
+    // istruzioni integrate da un altro dispositivo: il foglio è la copia condivisa
+    const sheetInstr = r.get('Istruzioni di Saso').slice(0, MAX_TOTAL);
+    if (sheetInstr && sheetInstr !== (inc.instructions || '') && inc.out?.instr !== false) {
+      store.patch('incarichi', iid, { instructions: sheetInstr });
+      inc = store.get('incarichi', iid);
+    }
     if (JSON.stringify(atlas) !== JSON.stringify(inc.atlas || {}) || JSON.stringify(out) !== JSON.stringify(inc.out || {})) {
       if (JSON.stringify(atlas) !== JSON.stringify(inc.atlas || {})) res.changed++;
       store.patch('incarichi', iid, { atlas, out });
@@ -648,10 +753,12 @@ export function markRead(id) {
 }
 
 async function writePending({ id, reg, R, I, res, sh }) {
+  // prima di scrivere: niente doppioni, nemmeno se creati su due dispositivi
+  dedupe(res, sh.id);
   const mine = store.list('incarichi').filter((i) => i.sheetId === sh.id);
   // a) righe nuove in Incarichi (solo le colonne di Regia)
   const inSheet = new Set(I.rows.map((r) => r.get('ID incarico')));
-  const toAppend = mine.filter((i) => !i.out?.row && !inSheet.has(i.id)).sort((a, b) => (order(a) < order(b) ? -1 : 1));
+  const toAppend = mine.filter((i) => !i.out?.row && !i.mergedInto && !inSheet.has(i.id)).sort((a, b) => (order(a) < order(b) ? -1 : 1));
   if (toAppend.length) {
     if (INC_REGIA.some((h) => I.idx(h) < 0)) throw new Error('Nella scheda Incarichi mancano colonne di Regia: non scrivo nulla');
     const width = Math.max(...INC_REGIA.map((h) => I.idx(h))) + 1;
@@ -671,7 +778,7 @@ async function writePending({ id, reg, R, I, res, sh }) {
       return row;
     });
     await api(`${SHEETS}/${id}/values/${encodeURIComponent(rangeOf(T_INC, 'A1'))}:append?${qs({ valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' })}`, { method: 'POST', body: JSON.stringify({ values }) });
-    for (const i of toAppend) store.patch('incarichi', i.id, { out: { ...(i.out || {}), row: true, cancel: !!i.cancelledAt || !!i.out?.cancel } });
+    for (const i of toAppend) store.patch('incarichi', i.id, { out: { ...(store.get('incarichi', i.id).out || {}), row: true, instr: true, cancel: !!i.cancelledAt || !!i.out?.cancel } });
     res.appended = toAppend.length;
   }
   for (const i of mine.filter((i) => !i.out?.row && inSheet.has(i.id))) store.patch('incarichi', i.id, { out: { ...(i.out || {}), row: true } });
@@ -699,6 +806,20 @@ async function writePending({ id, reg, R, I, res, sh }) {
     if (row.get(H_REG.decision) !== label) data.push({ range: rangeOf(reg, colLetter(dCol) + row.n), values: [[label]] });
     done.push(i);
   }
+  // b2) istruzioni integrate: solo la cella «Istruzioni di Saso». Se un altro dispositivo ha già
+  // scritto le sue integrazioni, si aggiungono in fondo quelle che mancano: non se ne perde nessuna.
+  const ic = I.idx('Istruzioni di Saso');
+  const instrDone = [];
+  for (const i of mine.filter((i) => i.out?.row && i.out?.instr === false && !i.mergedInto)) {
+    const row = I.rows.find((r) => r.get('ID incarico') === i.id);
+    if (!row || ic < 0) continue;
+    let cell = row.get('Istruzioni di Saso');
+    if (!cell || i.instructions.startsWith(cell)) cell = i.instructions;
+    else for (const a of Array.isArray(i.amends) ? i.amends : []) if (!cell.includes(a.text)) cell = joinInstr(cell, amendBlock(a.at, a.text));
+    cell = cell.slice(0, MAX_TOTAL);
+    if (cell !== row.get('Istruzioni di Saso')) data.push({ range: rangeOf(T_INC, colLetter(ic) + row.n), values: [[cell]] });
+    instrDone.push([i.id, cell]);
+  }
   // c) annullamenti: solo la colonna «Annullato il» della riga dell'incarico
   const cancels = [];
   const ac = I.idx('Annullato il');
@@ -709,6 +830,11 @@ async function writePending({ id, reg, R, I, res, sh }) {
     cancels.push(i);
   }
   if (data.length) await api(`${SHEETS}/${id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+  for (const [iid, cell] of instrDone) {
+    const cur = store.get('incarichi', iid);
+    store.patch('incarichi', iid, { instructions: cell, out: { ...(cur.out || {}), instr: true } });
+  }
+  res.amended = instrDone.length;
   for (const i of done) {
     const cur = store.get('incarichi', i.id);
     store.patch('incarichi', i.id, { out: { ...(cur.out || {}), decision: true } });
@@ -736,6 +862,10 @@ async function autoRun(why) {
 }
 export function startAuto() {
   if (timer) return;
+  // dopo l'unione con l'archivio di un altro dispositivo: incarichi uguali subito uniti, prima ancora di leggere il foglio
+  store.onChange((ev) => {
+    if (ev?.source === 'sync') dedupe();
+  });
   // con l'accesso permanente il permesso arriva da solo: appena c'è, si legge il registro
   GA.onChange(() => {
     emit();

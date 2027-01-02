@@ -202,6 +202,22 @@ export function snapshot() {
 // ---------- Unione di due versioni (per la sincronizzazione) ----------
 // Vince la modifica più recente di ogni singolo record; le cancellazioni viaggiano come "lapidi".
 const TOMB_DAYS = 365;
+// Incarichi: se due dispositivi hanno integrato le istruzioni dello stesso incarico, vince la versione
+// più recente ma le integrazioni dell'altra non si perdono (stesso formato di registro.js › amendBlock).
+const fmtAt = (at) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(at || '') ? `${at.slice(8, 10)}/${at.slice(5, 7)}/${at.slice(0, 4)} ${at.slice(11, 16)}` : at || '');
+function mergeInc(x, y, win) {
+  const uniq = (arr, k) => [...new Map(arr.map((e) => [k(e), e])).values()];
+  const amends = uniq([...(x.amends || []), ...(y.amends || [])], (e) => `${e.at}|${e.text}`).sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
+  const log = uniq([...(x.log || []), ...(y.log || [])], (e) => `${e.at}|${e.type}|${e.ref || ''}`)
+    .sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0))
+    .slice(-100);
+  if (amends.length === (win.amends || []).length && log.length === (win.log || []).length) return win;
+  let instructions = win.instructions || '';
+  for (const e of amends) if (!instructions.includes(e.text)) instructions = (instructions ? instructions + '\n\n' : '') + `— Integrazione del ${fmtAt(e.at)}: ${e.text}`;
+  const out = { ...(win.out || {}) };
+  if (instructions !== (win.instructions || '') && out.row) out.instr = false;
+  return { ...win, instructions: instructions.slice(0, 4000), ...(amends.length ? { amends: amends.slice(-50) } : {}), ...(log.length ? { log } : {}), out };
+}
 export function merge(a, b) {
   a = normalize(a);
   b = normalize(b);
@@ -215,7 +231,8 @@ export function merge(a, b) {
     for (const id of ids) {
       const x = a[c][id];
       const y = b[c][id];
-      const win = !x ? y : !y ? x : (y.u || 0) > (x.u || 0) ? y : x;
+      let win = !x ? y : !y ? x : (y.u || 0) > (x.u || 0) ? y : x;
+      if (c === 'incarichi' && x && y) win = mergeInc(x, y, win);
       const del = deleted[c + ':' + id];
       if (del && del >= (win.u || 0)) continue;
       out[c][id] = win;

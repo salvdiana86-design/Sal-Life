@@ -23,7 +23,7 @@ import * as Obi from './views/obiettivi.js';
 import * as Pro from './views/proposte.js';
 import { seedEntities, pendingCount } from './atlas.js';
 
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const { esc, AREAS, AREA_IDS } = U;
 
 const NAV = [

@@ -1018,4 +1018,14 @@ textarea.pin{resize:vertical;line-height:1.45}
 .permbox .pb-t small{color:var(--ink2);font-size:12.5px}
 .permbox .pb-d{margin-top:8px}
 .permbox .pb-d summary{cursor:pointer}
+.dup-lead{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:var(--guido-t);color:var(--guido-k);font-weight:600;line-height:1.4}
+.dup-lead svg.i{flex:none;margin-top:2px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--guido-k);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.linkbtn:focus-visible{outline:2px solid var(--guido-k);outline-offset:2px;border-radius:4px}
+.inc-amend{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2)}
+.inc-amend b{display:block;font-size:11.5px;letter-spacing:.02em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.inc.flash{animation:incflash 2s var(--ease)}
+@keyframes incflash{0%,60%{box-shadow:0 0 0 3px var(--guido)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.inc.flash{animation:none;box-shadow:0 0 0 3px var(--guido)}}
+.incform button[aria-busy=true]{opacity:.7;cursor:progress}
 @media print{.pnav,.ptitle #filters{display:none}}
